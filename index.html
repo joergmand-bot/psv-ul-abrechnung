@@ -170,7 +170,7 @@ header p{margin:0;font-size:14px;opacity:.8}
     <div class="sigrow"><span class="muted" id="sigHint">Hier unterschreiben</span><button class="ghost" id="sigClear">Löschen</button></div>
   </div>
   <p><button class="big" id="sendBtn">Abrechnung senden</button></p>
-  <p class="muted" id="sendHow">Es entsteht ein PDF wie euer Abrechnungsformular und eine kleine Datei für die Abteilungsleitung. Beides kannst du per E-Mail oder WhatsApp verschicken.</p>
+  <p class="muted" id="sendHow">Es entsteht eine PDF wie euer Abrechnungsformular. Du kannst sie per WhatsApp oder E-Mail an die Abteilungsleitung schicken.</p>
   <div class="row"><button class="sec" id="pdfBtn">Nur PDF speichern</button></div>
   <p class="msg" id="aMsg" role="status"></p>
 </main>
@@ -316,8 +316,8 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
   </div>
 
   <h2>Abrechnungen zusammenführen</h2>
-  <p class="muted">Die Übungsleiterinnen und Übungsleiter schicken dir neben dem PDF eine Datei „…csv“. Wähle hier alle CSV-Dateien aus. Die Übersicht wird nur angezeigt und nirgends gespeichert.</p>
-  <label class="drop" for="ltFiles">CSV-Dateien auswählen<input type="file" id="ltFiles" accept=".csv,text/csv" multiple></label>
+  <p class="muted">Die Übungsleiterinnen und Übungsleiter schicken dir ihre Abrechnung als PDF. Wähle hier alle PDF-Dateien so aus, wie du sie bekommen hast. Die App liest die Stunden daraus. Ältere CSV-Dateien gehen auch. Die Übersicht wird nur angezeigt und nirgends gespeichert.</p>
+  <label class="drop" for="ltFiles">Abrechnungen auswählen<input type="file" id="ltFiles" accept=".pdf,.csv,application/pdf,text/csv" multiple></label>
   <div id="ltOut"></div>
   </div>
 </main>
