@@ -413,17 +413,25 @@ function buildPdf(Q, ort, datum) {
   doc.setFontSize(6.5); doc.setTextColor(110, 110, 110);
   doc.text('Einkommensteuerberechnung (falls steuerpflichtig) siehe entsprechendes Lohnkonto!', L, 203);
   doc.text('Erstellt mit ÜL-Stunden am ' + fmtDate(today()), L + W, 203, { align: 'right' });
-  doc.setProperties({ title: 'Übungsleiter-Abrechnung ' + qName(Q) + ' – ' + p.name, subject: 'Abrechnung Übungsleiterstunden' });
+  doc.setProperties({ title: 'Übungsleiter-Abrechnung ' + qName(Q) + ' – ' + p.name, subject: 'Abrechnung Übungsleiterstunden', keywords: PDFMARKE + b64(csvText(Q)) + ':ENDE' });
   return doc.output('blob');
 }
 
-/* ---------- CSV für die Abteilungsleitung ---------- */
+/* ---------- Daten für die Abteilungsleitung ----------
+   Die Einträge stehen als CSV-Text auch in den Dokumenteigenschaften der PDF.
+   So genügt eine einzige Datei: WhatsApp übernimmt PDF und CSV zusammen nicht zuverlässig. */
+const PDFMARKE = 'UL-STUNDEN-CSV1:';
+const b64 = s => btoa(Array.from(new TextEncoder().encode(s), c => String.fromCharCode(c)).join(''));
+function csvAusPdf(buf) {
+  const m = new TextDecoder('latin1').decode(buf).match(/UL-STUNDEN-CSV1:([A-Za-z0-9+/=]+):ENDE/);
+  return m ? new TextDecoder().decode(Uint8Array.from(atob(m[1]), c => c.charCodeAt(0))) : null;
+}
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-function buildCsv(Q) {
+function csvText(Q) {
   const p = S.profile;
   const rows = [['Name', 'Abteilung', 'Jahr', 'Quartal', 'Datum', 'Von', 'Bis', 'Stunden', 'Vertretung für', 'Stundensatz', 'Funktion']];
   quarterEntries(Q).forEach(e => rows.push([p.name, p.abt, Q.y, Q.q, fmtDate(e.date), e.von, e.bis, fmtH(e.min), e.vert, satzQ(Q).toLocaleString('de-DE', { minimumFractionDigits: 2 }), ROLLEN[rolleQ(Q)]]));
-  return new Blob(['\uFEFF' + rows.map(r => r.map(csvCell).join(';')).join('\r\n')], { type: 'text/csv' });
+  return rows.map(r => r.map(csvCell).join(';')).join('\r\n');
 }
 const safeName = s => s.replace(/[äÄöÖüÜß]/g, c => ({ ä: 'ae', Ä: 'Ae', ö: 'oe', Ö: 'Oe', ü: 'ue', Ü: 'Ue', ß: 'ss' }[c])).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const baseName = Q => 'Abrechnung_' + Q.y + '-Q' + Q.q + '_' + safeName(S.profile.name);
@@ -440,14 +448,14 @@ async function deliver(files, msgEl) {
     return true;
   }
   if (navigator.canShare && navigator.canShare({ files })) {
-    try { await navigator.share({ files, title: files[0].name, text: 'Meine Übungsleiter-Abrechnung' }); return true; }
+    try { await navigator.share({ files }); return true; }
     catch (e) { if (e.name === 'AbortError') { msgEl.textContent = 'Senden abgebrochen.'; return false; } }
   }
   files.forEach((f, i) => setTimeout(() => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }, i * 400));
-  msgEl.textContent = 'Dateien gespeichert. Hänge sie an eine E-Mail an die Abteilungsleitung.';
+  msgEl.textContent = files[0].type === 'application/pdf' ? 'PDF gespeichert. Hänge sie an eine E-Mail an die Abteilungsleitung.' : 'Datei gespeichert.';
   return true;
 }
 
@@ -463,9 +471,8 @@ $('sendBtn').addEventListener('click', async () => {
   if (!checkReady(true)) return;
   const Q = viewQ, n = baseName(Q);
   const pdf = new File([buildPdf(Q, $('aOrt').value.trim(), $('aDat').value || today())], n + '.pdf', { type: 'application/pdf' });
-  const csv = new File([buildCsv(Q)], n + '.csv', { type: 'text/csv' });
   $('aMsg').textContent = '';
-  if (await deliver([pdf, csv], $('aMsg'))) {
+  if (await deliver([pdf], $('aMsg'))) {
     const mm = monthMin(Q);
     S.sent[qKey(Q)] = { date: today(), h: fmtH(mm[0] + mm[1] + mm[2]), satz: satzQ(Q), rolle: rolleQ(Q) }; save();
     const m = $('aMsg').textContent; renderAbr(); $('aMsg').textContent = m || 'Fertig. Danke!';
@@ -696,7 +703,8 @@ $('ltFiles').addEventListener('change', async () => {
   let bad = [];
   for (const f of files) {
     try {
-      const rows = parseCsv(await f.text()), h = rows.shift() || [];
+      const buf = await f.arrayBuffer(), istPdf = new TextDecoder('latin1').decode(buf.slice(0, 5)) === '%PDF-';
+      const rows = parseCsv(istPdf ? csvAusPdf(buf) : new TextDecoder().decode(buf)), h = rows.shift() || [];
       if (h[0] !== 'Name' || h[4] !== 'Datum') throw 0;
       const recs = rows.map(r => {
         const [dd, mo, yy] = r[4].split('.'), [a, b] = [toMin(r[5]), toMin(r[6])];
