@@ -1,0 +1,555 @@
+/* ÜL-Stunden – Übungsleiter-Abrechnung
+   Alle Daten bleiben im Speicher dieses Geräts (localStorage). Kein Server. */
+{
+'use strict';
+
+const KEY = 'ul-stunden-v1';
+const MONATE = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const WT = ['So','Mo','Di','Mi','Do','Fr','Sa'];
+const inClaude = !!(self.claude && self.claude.use);
+const $ = id => document.getElementById(id);
+
+/* ---------- Speicher ---------- */
+let canStore = true;
+function load() {
+  try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); }
+  catch (e) { canStore = false; }
+  return null;
+}
+let S = load() || { profile: null, entries: [], sig: '', sent: {} };
+S.entries ||= []; S.sent ||= {};
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { canStore = false; }
+}
+function askPersist() { try { navigator.storage?.persist?.(); } catch (e) {} }
+
+/* ---------- Hilfen ---------- */
+const pad = n => String(n).padStart(2, '0');
+const isoOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parseIso = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const today = () => isoOf(new Date());
+const fmtH = min => (Math.round(min / 60 * 100) / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+const fmtEur = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+const fmtDate = s => { const d = parseIso(s); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
+const toMin = t => { if (!t) return NaN; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const parseSatz = s => { const v = parseFloat(String(s).replace(/\s|€/g, '').replace(',', '.')); return isFinite(v) && v >= 0 ? v : 0; };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const qOf = iso => { const d = parseIso(iso); return { y: d.getFullYear(), q: Math.floor(d.getMonth() / 3) + 1 }; };
+const qKey = Q => Q.y + '-Q' + Q.q;
+const qName = Q => Q.q + '. Quartal ' + Q.y;
+const qMonths = Q => [0, 1, 2].map(i => (Q.q - 1) * 3 + i);
+const qShift = (Q, n) => { let i = Q.y * 4 + (Q.q - 1) + n; return { y: Math.floor(i / 4), q: i % 4 + 1 }; };
+const inQ = (e, Q) => { const x = qOf(e.date); return x.y === Q.y && x.q === Q.q; };
+const satz = () => parseSatz(S.profile?.satz ?? 13);
+
+/* ---------- Feiertage Rheinland-Pfalz (+ Tage aus dem Formular) ---------- */
+const holiCache = {};
+function holidays(y) {
+  if (holiCache[y]) return holiCache[y];
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4,
+    f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30,
+    i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+    mon = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  const ostern = new Date(y, mon - 1, day);
+  const off = n => { const x = new Date(ostern); x.setDate(x.getDate() + n); return isoOf(x); };
+  const fix = (mo, da) => y + '-' + pad(mo) + '-' + pad(da);
+  return holiCache[y] = {
+    [fix(1, 1)]: 'Neujahr', [off(-48)]: 'Rosenmontag', [off(-2)]: 'Karfreitag', [off(1)]: 'Ostermontag',
+    [fix(5, 1)]: 'Tag der Arbeit', [off(39)]: 'Christi Himmelfahrt', [off(50)]: 'Pfingstmontag',
+    [off(60)]: 'Fronleichnam', [fix(10, 3)]: 'Tag der Dt. Einheit', [fix(11, 1)]: 'Allerheiligen',
+    [fix(12, 24)]: 'Heiligabend', [fix(12, 25)]: '1. Weihnachtstag', [fix(12, 26)]: '2. Weihnachtstag', [fix(12, 31)]: 'Silvester'
+  };
+}
+const holi = iso => holidays(parseIso(iso).getFullYear())[iso] || '';
+
+/* ---------- Ansichten ---------- */
+// Die App startet mit dem Abrechnungsjahr 2027 (frühere Quartale werden nicht angezeigt).
+const START = { y: 2027, q: 1 };
+const qNum = Q => Q.y * 4 + Q.q;
+const clampQ = Q => qNum(Q) < qNum(START) ? { ...START } : Q;
+let viewQ = clampQ(qOf(today()));
+const views = ['setup', 'start', 'abr', 'mehr', 'leitung'];
+function show(v) {
+  views.forEach(x => $('v-' + x).classList.toggle('hidden', x !== v));
+  $('nav').classList.toggle('hidden', v === 'setup');
+  document.querySelectorAll('nav button').forEach(b => b.toggleAttribute('aria-current', b.dataset.v === v || (v === 'leitung' && b.dataset.v === 'mehr')));
+  if (b4(v)) b4(v)();
+  scrollTo(0, 0);
+}
+const b4 = v => ({ start: renderStart, abr: renderAbr, mehr: renderMehr })[v];
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+
+function header() {
+  const p = S.profile;
+  $('hdrSub').textContent = p ? (p.name + ' · Abteilung ' + (p.abt || '')) : 'Übungsleiter-Abrechnung';
+}
+
+/* ---------- Ersteinrichtung ---------- */
+$('setupForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('sName').value.trim();
+  if (!name) { $('sName').focus(); return; }
+  S.profile = { name, abt: $('sAbt').value.trim(), ort: $('sOrt').value.trim(), satz: $('sSatz').value.trim() || '13,00' };
+  save(); askPersist(); header(); show('start');
+});
+
+/* ---------- Eintragen ---------- */
+function quarterEntries(Q) {
+  return S.entries.filter(e => inQ(e, Q)).sort((a, b) => (a.date + a.von).localeCompare(b.date + b.von));
+}
+function monthMin(Q) {
+  const ms = qMonths(Q), r = [0, 0, 0];
+  quarterEntries(Q).forEach(e => { r[ms.indexOf(parseIso(e.date).getMonth())] += e.min; });
+  return r;
+}
+
+function renderStart() {
+  $('qTitle').textContent = qName(viewQ);
+  $('qPrev').disabled = qNum(viewQ) <= qNum(START);
+  const mm = monthMin(viewQ), tot = mm[0] + mm[1] + mm[2], max = Math.max(...mm, 60);
+  $('hTot').textContent = fmtH(tot);
+  $('hEur').textContent = '= ' + fmtEur(tot / 60 * satz());
+  const curM = new Date().getMonth(), curQ = qKey(qOf(today())) === qKey(viewQ);
+  $('hBars').innerHTML = qMonths(viewQ).map((m, i) =>
+    `<div class="${curQ && m === curM ? 'cur' : ''}"><small>${fmtH(mm[i])} Std</small><i style="height:${Math.round(mm[i] / max * 70)}%"></i>${MONATE[m]}</div>`).join('');
+
+  // Erinnerung ans Senden
+  const prev = qShift(qOf(today()), -1), last = qOf(today());
+  let nud = '';
+  const pending = [prev, last].filter(Q => qNum(Q) >= qNum(START)).find(Q => {
+    const n = quarterEntries(Q).length; if (!n) return false;
+    const end = new Date(Q.y, Q.q * 3, 0), days = (end - parseIso(today())) / 864e5;
+    return !S.sent[qKey(Q)] && days <= 7 && days >= -30;
+  });
+  if (pending) nud = `<div class="nudge"><b>${esc(qName(pending))}:</b> ${parseIso(today()) > new Date(pending.y, pending.q * 3, 0) ? 'Das Quartal ist vorbei.' : 'Das Quartal endet bald.'} Denk an deine Abrechnung.<button id="nudgeGo">Zur Abrechnung</button></div>`;
+  if (!canStore) nud += '<div class="nudge">Dieses Handy erlaubt gerade kein Speichern (z. B. privater Modus). Einträge gehen beim Schließen verloren.</div>';
+  $('nudge').innerHTML = nud;
+  $('nudgeGo')?.addEventListener('click', () => { viewQ = pending; show('abr'); });
+
+  const list = quarterEntries(viewQ).reverse();
+  if (!list.length) {
+    $('list').innerHTML = `<p class="empty">Noch keine Trainings im ${esc(qName(viewQ))}.<br>Tippe auf „Training eintragen“.</p>`;
+  } else {
+    let html = '', curMonth = -1;
+    list.forEach(e => {
+      const d = parseIso(e.date);
+      if (d.getMonth() !== curMonth) { curMonth = d.getMonth(); html += `${html ? '</div>' : ''}<div class="month"><h3>${MONATE[curMonth]}</h3>`; }
+      html += `<button class="entry" data-id="${esc(e.id)}">
+        <span class="d">${WT[d.getDay()]}<small>${pad(d.getDate())}.${pad(d.getMonth() + 1)}.</small></span>
+        <span>${esc(e.von)} – ${esc(e.bis)}</span><span class="h">${fmtH(e.min)} Std</span>
+        ${e.vert ? `<span class="v">Vertretung für ${esc(e.vert)}</span>` : ''}</button>`;
+    });
+    $('list').innerHTML = html + '</div>';
+    $('list').querySelectorAll('.entry').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.id)));
+  }
+  renderInstall();
+}
+$('qPrev').addEventListener('click', () => { viewQ = clampQ(qShift(viewQ, -1)); renderStart(); });
+$('qNext').addEventListener('click', () => { viewQ = qShift(viewQ, 1); renderStart(); });
+$('addBtn').addEventListener('click', () => openSheet(null));
+
+/* ---------- Formular ---------- */
+let editId = null;
+function recentSlots() {
+  const seen = new Set(), out = [];
+  [...S.entries].sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(e => {
+    const k = e.von + '–' + e.bis; if (!seen.has(k) && out.length < 4) { seen.add(k); out.push([e.von, e.bis]); }
+  });
+  return out;
+}
+function openSheet(id) {
+  editId = id;
+  const e = id ? S.entries.find(x => x.id === id) : null;
+  const slots = recentSlots();
+  $('eTitle').textContent = e ? 'Eintrag ändern' : 'Training eintragen';
+  let d = today();
+  if (!e && !inQ({ date: d }, viewQ)) d = isoOf(new Date(viewQ.y, (viewQ.q - 1) * 3, 1));
+  $('eDate').min = START.y + '-01-01';
+  $('eDate').value = e ? e.date : d;
+  $('eVon').value = e ? e.von : (slots[0]?.[0] || '18:00');
+  $('eBis').value = e ? e.bis : (slots[0]?.[1] || '19:30');
+  $('eVert').value = e ? (e.vert || '') : '';
+  $('eDel').classList.toggle('hidden', !e);
+  $('eChips').innerHTML = slots.map(([a, b]) => `<button type="button" data-a="${esc(a)}" data-b="${esc(b)}">${esc(a)} – ${esc(b)}</button>`).join('');
+  $('eChips').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { $('eVon').value = b.dataset.a; $('eBis').value = b.dataset.b; calc(); }));
+  const names = [...new Set(S.entries.map(x => x.vert).filter(Boolean))];
+  $('vertList').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+  calc();
+  $('sheet').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+function closeSheet() { $('sheet').classList.add('hidden'); document.body.style.overflow = ''; }
+function calc() {
+  const a = toMin($('eVon').value), b = toMin($('eBis').value), el = $('eCalc');
+  const dv = $('eDate').value;
+  let hint = dv ? holi(dv) : '';
+  if (dv) {
+    const dup = S.entries.filter(x => x.date === dv && x.id !== editId);
+    if (dup.length) hint = (hint ? hint + ' · ' : '') + 'An diesem Tag gibt es schon ' + dup.map(x => x.von + '–' + x.bis).join(', ');
+  }
+  $('eHoli').textContent = hint ? (holi(dv) ? 'Feiertag/Besonderer Tag: ' : '') + hint : '';
+  if (isNaN(a) || isNaN(b)) { el.textContent = ''; return null; }
+  if (b <= a) { el.textContent = '„bis“ muss nach „von“ liegen.'; el.classList.add('bad'); return null; }
+  el.classList.remove('bad');
+  el.textContent = '= ' + fmtH(b - a) + ' Stunden';
+  return b - a;
+}
+['eVon', 'eBis', 'eDate'].forEach(i => $(i).addEventListener('input', calc));
+$('eCancel').addEventListener('click', closeSheet);
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closeAsk(false); } });
+$('eForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const min = calc(); if (!min || !$('eDate').value) return;
+  if ($('eDate').value < START.y + '-01-01') { $('eHoli').textContent = 'Bitte ein Datum ab dem 01.01.' + START.y + ' wählen.'; return; }
+  const rec = { date: $('eDate').value, von: $('eVon').value, bis: $('eBis').value, min, vert: $('eVert').value.trim(), ts: Date.now() };
+  if (editId) Object.assign(S.entries.find(x => x.id === editId), rec);
+  else S.entries.push({ id: uid(), ...rec });
+  save(); askPersist();
+  viewQ = qOf(rec.date);
+  closeSheet(); renderStart();
+});
+$('eDel').addEventListener('click', async () => {
+  if (!(await ask('Eintrag löschen?', 'Dieser Trainingseintrag wird entfernt.'))) return;
+  S.entries = S.entries.filter(x => x.id !== editId); save(); closeSheet(); renderStart();
+});
+
+/* ---------- Rückfrage ---------- */
+let askRes = null;
+function ask(t, p) {
+  $('askT').textContent = t; $('askP').textContent = p; $('ask').classList.remove('hidden');
+  return new Promise(r => { askRes = r; });
+}
+function closeAsk(v) { if (!askRes) return; $('ask').classList.add('hidden'); const r = askRes; askRes = null; r(v); }
+$('askYes').addEventListener('click', () => closeAsk(true));
+$('askNo').addEventListener('click', () => closeAsk(false));
+
+/* ---------- Abrechnung ---------- */
+function renderAbr() {
+  $('aTitle').textContent = qName(viewQ);
+  $('aPrev').disabled = qNum(viewQ) <= qNum(START);
+  const mm = monthMin(viewQ), tot = mm[0] + mm[1] + mm[2];
+  $('sumBody').innerHTML = qMonths(viewQ).map((m, i) => `<tr><td>${MONATE[m]}</td><td>${fmtH(mm[i])} Std</td></tr>`).join('') +
+    `<tr><td>Summe</td><td>${fmtH(tot)} Std</td></tr>
+     <tr><td>× ${fmtEur(satz())} pro Stunde</td><td></td></tr>
+     <tr class="t"><td>Auszahlungsbetrag</td><td>${fmtEur(tot / 60 * satz())}</td></tr>`;
+  const s = S.sent[qKey(viewQ)];
+  $('sentInfo').innerHTML = s ? `<div class="sent">Gesendet am ${esc(fmtDate(s.date))} (${esc(s.h)} Std).${s.h !== fmtH(tot) ? ' <b>Seitdem geändert</b> – bitte neu senden.' : ''}</div>` : '';
+  $('aOrt').value ||= S.profile?.ort || '';
+  $('aDat').value ||= today();
+  $('aMsg').textContent = '';
+  sizeSig();
+}
+$('aPrev').addEventListener('click', () => { viewQ = clampQ(qShift(viewQ, -1)); renderAbr(); });
+$('aNext').addEventListener('click', () => { viewQ = qShift(viewQ, 1); renderAbr(); });
+
+/* Unterschrift */
+const cv = $('sig'), cx = cv.getContext('2d');
+let drawing = false, dirty = false, sigImg = null;
+function sizeSig() {
+  const r = cv.getBoundingClientRect(); if (!r.width) return;
+  const dpr = Math.max(1, devicePixelRatio || 1);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.lineWidth = 2.4; cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.strokeStyle = '#13242e';
+  dirty = false;
+  if (S.sig) {
+    sigImg = new Image();
+    sigImg.onload = () => { cx.drawImage(sigImg, 0, 0, r.width, r.height); dirty = true; };
+    sigImg.src = S.sig;
+  }
+  $('sigHint').textContent = S.sig ? 'Gespeicherte Unterschrift' : 'Hier unterschreiben';
+}
+const pt = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+cv.addEventListener('pointerdown', e => { drawing = true; cv.setPointerCapture(e.pointerId); const [x, y] = pt(e); cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + .1, y + .1); cx.stroke(); });
+cv.addEventListener('pointermove', e => { if (!drawing) return; const [x, y] = pt(e); cx.lineTo(x, y); cx.stroke(); });
+const endDraw = () => { if (!drawing) return; drawing = false; dirty = true; S.sig = cv.toDataURL('image/png'); save(); $('sigHint').textContent = 'Unterschrift gespeichert'; };
+cv.addEventListener('pointerup', endDraw); cv.addEventListener('pointercancel', endDraw);
+$('sigClear').addEventListener('click', () => { S.sig = ''; save(); sizeSig(); });
+addEventListener('resize', () => { if (!$('v-abr').classList.contains('hidden')) sizeSig(); });
+
+/* ---------- PDF im Layout des Formulars ---------- */
+function buildPdf(Q, ort, datum) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const p = S.profile, ms = qMonths(Q), ents = quarterEntries(Q), mm = monthMin(Q), tot = mm[0] + mm[1] + mm[2];
+  const L = 10, W = 277, gap = 4, bw = (W - 2 * gap) / 3;
+  const cols = [13, 30, 12, bw - 55]; // Datum, Uhrzeit, Stunden, Vertretung
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+  doc.text('Übungsleiter-Abrechnung ' + qName(Q), L, 13);
+  doc.setFontSize(10); doc.text('Abteilung ' + (p.abt || ''), L + W, 13, { align: 'right' });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+  doc.text('Name, Vorname Übungsleiterin/Übungsleiter:', L, 20);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(p.name, L + 70, 20);
+  doc.setLineWidth(0.2); doc.line(L + 69, 21, L + 180, 21);
+
+  const top = 25, rh = 3.95;
+  ms.forEach((m, bi) => {
+    const x0 = L + bi * (bw + gap);
+    doc.setFillColor(230, 233, 222); doc.rect(x0, top, bw, 5.5, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(MONATE[m], x0 + 1.5, top + 4);
+    let y = top + 5.5;
+    doc.setFontSize(7); doc.setFont('helvetica', 'bold');
+    const hd = ['Datum', 'Uhrzeit von – bis', 'Stunden', 'Vertretung für'];
+    let cx0 = x0; hd.forEach((h, i) => { doc.text(h, cx0 + 1, y + 3); cx0 += cols[i]; });
+    y += 4.2; doc.setLineWidth(0.3); doc.line(x0, y, x0 + bw, y);
+    const dim = new Date(Q.y, m + 1, 0).getDate();
+    for (let d = 1; d <= 31; d++) {
+      const yy = y + (d - 1) * rh;
+      if (d > dim) { doc.setFillColor(240, 240, 240); doc.rect(x0, yy, bw, rh, 'F'); continue; }
+      const iso = Q.y + '-' + pad(m + 1) + '-' + pad(d), dt = new Date(Q.y, m, d), wd = dt.getDay();
+      if (wd === 0 || wd === 6) { doc.setFillColor(246, 246, 238); doc.rect(x0, yy, bw, rh, 'F'); }
+      const de = ents.filter(e => e.date === iso);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(19, 36, 46);
+      doc.text(String(d), x0 + 4, yy + 2.9, { align: 'right' }); doc.text(WT[wd], x0 + 5.5, yy + 2.9);
+      let cxx = x0 + cols[0];
+      if (de.length) {
+        const zeit = de.map(e => e.von + '–' + e.bis).join(', ');
+        doc.setFontSize(de.length > 1 ? 6 : 7.5);
+        doc.text(doc.splitTextToSize(zeit, cols[1] - 1.5)[0], cxx + 1, yy + 2.9);
+        doc.setFontSize(7.5); doc.setFont('helvetica', 'bold');
+        doc.text(fmtH(de.reduce((s, e) => s + e.min, 0)), cxx + cols[1] + cols[2] - 2, yy + 2.9, { align: 'right' });
+        doc.setFont('helvetica', 'normal');
+        const vt = [...new Set(de.map(e => e.vert).filter(Boolean))].join(', ');
+        if (vt) doc.text(doc.splitTextToSize(vt, cols[3] - 2)[0], cxx + cols[1] + cols[2] + 1, yy + 2.9);
+      } else if (holi(iso)) {
+        doc.setFont('helvetica', 'italic'); doc.setFontSize(6.5); doc.setTextColor(120, 120, 120);
+        doc.text(holi(iso), cxx + 1, yy + 2.9); doc.setTextColor(19, 36, 46);
+      }
+      doc.setDrawColor(205, 208, 195); doc.setLineWidth(0.1); doc.line(x0, yy + rh, x0 + bw, yy + rh);
+    }
+    doc.setDrawColor(19, 36, 46); doc.setLineWidth(0.3); doc.rect(x0, top, bw, 5.5 + 4.2 + 31 * rh);
+    let lx = x0; cols.slice(0, 3).forEach(c => { lx += c; doc.setLineWidth(0.1); doc.line(lx, top + 5.5, lx, top + 5.5 + 4.2 + 31 * rh); });
+  });
+
+  // Fußbereich
+  const fy = top + 5.5 + 4.2 + 31 * rh + 6;
+  doc.setTextColor(19, 36, 46); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+  doc.text('Die v. a. Stunden habe ich persönlich geleistet (eine Stunde entspricht 60 Minuten):', L, fy);
+  doc.text((ort || '') + ', den ' + fmtDate(datum), L, fy + 7);
+  if (S.sig) { try { doc.addImage(S.sig, 'PNG', L + 50, fy + 1, 52, 17); } catch (e) {} }
+  doc.setLineWidth(0.2); doc.line(L + 48, fy + 18.5, L + 108, fy + 18.5);
+  doc.setFontSize(7.5); doc.text('Unterschrift Übungsleiterin/Übungsleiter', L + 48, fy + 22);
+
+  doc.setFontSize(8.5); doc.text('Für die Richtigkeit:', L + 118, fy + 7);
+  doc.line(L + 118, fy + 18.5, L + 178, fy + 18.5);
+  doc.setFontSize(7.5); doc.text('(Abteilungsleiter ' + (p.abt || '') + ')', L + 118, fy + 22);
+
+  const bx = L + 188, bwid = W - 188;
+  doc.setLineWidth(0.3); doc.rect(bx, fy - 4, bwid, 33);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text('Berechnung der Stunden:', bx + 2, fy);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+  ms.forEach((m, i) => {
+    doc.text(MONATE[m], bx + 2, fy + 4.5 + i * 4);
+    doc.text(fmtH(mm[i]) + ' Stunden', bx + bwid - 2, fy + 4.5 + i * 4, { align: 'right' });
+  });
+  doc.line(bx + 2, fy + 14.6, bx + bwid - 2, fy + 14.6);
+  doc.setFont('helvetica', 'bold'); doc.text('Summe:', bx + 2, fy + 17.8); doc.text(fmtH(tot) + ' Stunden', bx + bwid - 2, fy + 17.8, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.text('Gesamtstd. × ' + fmtEur(satz()) + ' =', bx + 2, fy + 21.8); doc.text(fmtEur(tot / 60 * satz()), bx + bwid - 2, fy + 21.8, { align: 'right' });
+  doc.setFont('helvetica', 'bold'); doc.text('Auszahlungsbetrag:', bx + 2, fy + 26.5); doc.text(fmtEur(tot / 60 * satz()), bx + bwid - 2, fy + 26.5, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
+  doc.text('Bemerkung (vom Verein):', L + 118, fy + 28);
+  doc.line(L + 151, fy + 28.5, L + 182, fy + 28.5);
+  doc.setFontSize(6.5); doc.setTextColor(110, 110, 110);
+  doc.text('Einkommensteuerberechnung (falls steuerpflichtig) siehe entsprechendes Lohnkonto!', L, 203);
+  doc.text('Erstellt mit ÜL-Stunden am ' + fmtDate(today()), L + W, 203, { align: 'right' });
+  doc.setProperties({ title: 'Übungsleiter-Abrechnung ' + qName(Q) + ' – ' + p.name, subject: 'Abrechnung Übungsleiterstunden' });
+  return doc.output('blob');
+}
+
+/* ---------- CSV für die Abteilungsleitung ---------- */
+const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function buildCsv(Q) {
+  const p = S.profile;
+  const rows = [['Name', 'Abteilung', 'Jahr', 'Quartal', 'Datum', 'Von', 'Bis', 'Stunden', 'Vertretung für', 'Stundensatz']];
+  quarterEntries(Q).forEach(e => rows.push([p.name, p.abt, Q.y, Q.q, fmtDate(e.date), e.von, e.bis, fmtH(e.min), e.vert, satz().toLocaleString('de-DE', { minimumFractionDigits: 2 })]));
+  return new Blob(['\uFEFF' + rows.map(r => r.map(csvCell).join(';')).join('\r\n')], { type: 'text/csv' });
+}
+const safeName = s => s.replace(/[äÄöÖüÜß]/g, c => ({ ä: 'ae', Ä: 'Ae', ö: 'oe', Ö: 'Oe', ü: 'ue', Ü: 'Ue', ß: 'ss' }[c])).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const baseName = Q => 'Abrechnung_' + Q.y + '-Q' + Q.q + '_' + safeName(S.profile.name);
+
+/* ---------- Ausliefern: Teilen, sonst Download ---------- */
+async function deliver(files, msgEl) {
+  if (inClaude) {
+    const dl = await self.claude.use('downloads');
+    if (!dl) { msgEl.textContent = 'In dieser Vorschau kann nichts gespeichert werden.'; return false; }
+    for (const f of files) {
+      try { await dl.save({ filename: f.name, data: f }); }
+      catch (e) { msgEl.textContent = e?.code === 'declined' ? 'Speichern abgebrochen.' : 'Speichern hat nicht geklappt.'; return false; }
+    }
+    return true;
+  }
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files, title: files[0].name, text: 'Meine Übungsleiter-Abrechnung' }); return true; }
+    catch (e) { if (e.name === 'AbortError') { msgEl.textContent = 'Senden abgebrochen.'; return false; } }
+  }
+  files.forEach((f, i) => setTimeout(() => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }, i * 400));
+  msgEl.textContent = 'Dateien gespeichert. Hänge sie an eine E-Mail an die Abteilungsleitung.';
+  return true;
+}
+
+function checkReady(needOk) {
+  const msg = $('aMsg');
+  if (!quarterEntries(viewQ).length) { msg.textContent = 'In diesem Quartal ist noch nichts eingetragen.'; return false; }
+  if (needOk && !$('aOk').checked) { msg.textContent = 'Bitte bestätige oben, dass du die Stunden persönlich geleistet hast.'; $('aOk').focus(); return false; }
+  if (needOk && !S.sig) { msg.textContent = 'Bitte unterschreibe im Feld oben.'; cv.focus(); return false; }
+  if (!window.jspdf) { msg.textContent = 'PDF-Baustein fehlt. Bitte App einmal mit Internet öffnen.'; return false; }
+  return true;
+}
+$('sendBtn').addEventListener('click', async () => {
+  if (!checkReady(true)) return;
+  const Q = viewQ, n = baseName(Q);
+  const pdf = new File([buildPdf(Q, $('aOrt').value.trim(), $('aDat').value || today())], n + '.pdf', { type: 'application/pdf' });
+  const csv = new File([buildCsv(Q)], n + '.csv', { type: 'text/csv' });
+  $('aMsg').textContent = '';
+  if (await deliver([pdf, csv], $('aMsg'))) {
+    const mm = monthMin(Q);
+    S.sent[qKey(Q)] = { date: today(), h: fmtH(mm[0] + mm[1] + mm[2]) }; save();
+    const m = $('aMsg').textContent; renderAbr(); $('aMsg').textContent = m || 'Fertig. Danke!';
+  }
+});
+$('pdfBtn').addEventListener('click', async () => {
+  if (!checkReady(false)) return;
+  const pdf = new File([buildPdf(viewQ, $('aOrt').value.trim(), $('aDat').value || today())], baseName(viewQ) + '.pdf', { type: 'application/pdf' });
+  $('aMsg').textContent = '';
+  await deliver([pdf], $('aMsg'));
+});
+
+/* ---------- Mehr ---------- */
+function renderMehr() {
+  const p = S.profile || {};
+  $('mName').value = p.name || ''; $('mAbt').value = p.abt || ''; $('mOrt').value = p.ort || ''; $('mSatz').value = p.satz || '';
+  $('mSaved').textContent = '';
+}
+['mName', 'mAbt', 'mOrt', 'mSatz'].forEach(id => $(id).addEventListener('change', () => {
+  S.profile = { name: $('mName').value.trim() || S.profile.name, abt: $('mAbt').value.trim(), ort: $('mOrt').value.trim(), satz: $('mSatz').value.trim() || '13,00' };
+  save(); header(); $('mSaved').textContent = 'Gespeichert.';
+}));
+$('bkSave').addEventListener('click', async () => {
+  const f = new File([JSON.stringify({ app: 'ul-stunden', v: 1, ...S }, null, 1)], 'UL-Stunden-Sicherung_' + today() + '.json', { type: 'application/json' });
+  $('bkMsg').textContent = '';
+  if (await deliver([f], $('bkMsg'))) $('bkMsg').textContent ||= 'Sicherung erstellt.';
+});
+$('bkLoadBtn').addEventListener('click', () => $('bkFile').click());
+$('bkFile').addEventListener('change', async () => {
+  const f = $('bkFile').files[0]; $('bkFile').value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d.app !== 'ul-stunden' || !Array.isArray(d.entries)) throw 0;
+    if (!(await ask('Sicherung laden?', 'Die Einträge auf diesem Handy werden durch die Sicherung ersetzt (' + d.entries.length + ' Einträge).'))) return;
+    S = { profile: d.profile, entries: d.entries, sig: d.sig || '', sent: d.sent || {} };
+    save(); header(); renderMehr(); $('bkMsg').textContent = 'Sicherung geladen.';
+  } catch (e) { $('bkMsg').textContent = 'Das ist keine gültige Sicherungsdatei.'; }
+});
+$('wipeBtn').addEventListener('click', async () => {
+  if (!(await ask('Alle Daten löschen?', 'Alle Einträge, deine Angaben und deine Unterschrift werden von diesem Handy gelöscht. Das lässt sich nicht rückgängig machen.'))) return;
+  S = { profile: null, entries: [], sig: '', sent: {} };
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  header(); show('setup');
+});
+$('toLeitung').addEventListener('click', () => show('leitung'));
+$('ltBack').addEventListener('click', () => show('mehr'));
+
+/* ---------- Installation ---------- */
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
+function renderInstall() {
+  const el = $('installCard');
+  if (inClaude || standalone()) { el.innerHTML = ''; return; }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  el.innerHTML = `<div class="card"><b>Tipp: Als App auf den Startbildschirm legen</b>
+    <p class="muted" style="margin:6px 0 0">${ios ? 'In Safari unten auf das Teilen-Symbol tippen → „Zum Home-Bildschirm“. Danach die App vom Startbildschirm öffnen und dort eintragen.' : 'Im Browser-Menü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.'}</p>
+    ${installEvt ? '<p><button class="sec" id="instBtn" style="width:100%">App installieren</button></p>' : ''}</div>`;
+  $('instBtn')?.addEventListener('click', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderInstall(); });
+}
+
+/* ---------- Leitung: CSV zusammenführen ---------- */
+let LT = []; // {name, abt, y, q, date(iso), min, vert, satz}
+function parseCsv(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ';') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell.replace(/\r$/, '')); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell.replace(/\r$/, '')); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+const unq = s => String(s).replace(/^'/, '');
+$('ltFiles').addEventListener('change', async () => {
+  const files = [...$('ltFiles').files]; $('ltFiles').value = '';
+  let bad = [];
+  for (const f of files) {
+    try {
+      const rows = parseCsv(await f.text()), h = rows.shift() || [];
+      if (h[0] !== 'Name' || h[4] !== 'Datum') throw 0;
+      const recs = rows.map(r => {
+        const [dd, mo, yy] = r[4].split('.'), [a, b] = [toMin(r[5]), toMin(r[6])];
+        return { name: unq(r[0]), abt: unq(r[1]), y: +r[2], q: +r[3], date: yy + '-' + mo + '-' + dd, min: b - a, vert: unq(r[8] || ''), satz: parseSatz(r[9]) };
+      }).filter(r => r.min > 0 && r.y);
+      if (!recs.length) throw 0;
+      // gleiche Person + gleiches Quartal ersetzen (z. B. korrigierte Abrechnung)
+      const keys = new Set(recs.map(r => r.name + '|' + r.y + '|' + r.q));
+      LT = LT.filter(r => !keys.has(r.name + '|' + r.y + '|' + r.q)).concat(recs);
+    } catch (e) { bad.push(f.name); }
+  }
+  renderLeitung(bad);
+});
+function renderLeitung(bad = []) {
+  const out = $('ltOut');
+  if (!LT.length) { out.innerHTML = bad.length ? `<p class="msg">Nicht lesbar: ${esc(bad.join(', '))}</p>` : ''; return; }
+  const qs = [...new Set(LT.map(r => r.y + '-' + r.q))].sort();
+  const sel = $('ltQ')?.value && qs.includes($('ltQ').value) ? $('ltQ').value : qs[qs.length - 1];
+  const [y, q] = sel.split('-').map(Number), Q = { y, q }, ms = qMonths(Q);
+  const rows = LT.filter(r => r.y === y && r.q === q);
+  const byName = {};
+  rows.forEach(r => { const o = byName[r.name] ||= { m: [0, 0, 0], satz: r.satz, n: 0 }; o.m[ms.indexOf(parseIso(r.date).getMonth())] += r.min; o.n++; });
+  const names = Object.keys(byName).sort((a, b) => a.localeCompare(b, 'de'));
+  let tm = [0, 0, 0], te = 0;
+  const body = names.map(n => {
+    const o = byName[n], s = o.m[0] + o.m[1] + o.m[2], eur = s / 60 * o.satz; o.m.forEach((v, i) => tm[i] += v); te += eur;
+    return `<tr><td class="name">${esc(n)}</td>${o.m.map(v => `<td>${fmtH(v)}</td>`).join('')}<td><b>${fmtH(s)}</b></td><td>${fmtEur(eur)}</td></tr>`;
+  }).join('');
+  out.innerHTML = `
+    <label for="ltQ">Quartal</label>
+    <select id="ltQ">${qs.map(k => { const [a, b] = k.split('-'); return `<option value="${k}" ${k === sel ? 'selected' : ''}>${b}. Quartal ${a}</option>`; }).join('')}</select>
+    <div class="card scroll" style="padding:8px 10px"><table class="lt">
+      <thead><tr><th class="name">Trainer</th>${ms.map(m => `<th>${MONATE[m].slice(0, 3)}</th>`).join('')}<th>Std</th><th>Betrag</th></tr></thead>
+      <tbody>${body}</tbody>
+      <tfoot><tr><td class="name">Gesamt (${names.length})</td>${tm.map(v => `<td>${fmtH(v)}</td>`).join('')}<td>${fmtH(tm[0] + tm[1] + tm[2])}</td><td>${fmtEur(te)}</td></tr></tfoot>
+    </table></div>
+    ${bad.length ? `<p class="msg">Nicht lesbar: ${esc(bad.join(', '))}</p>` : ''}
+    <div class="stack2"><button class="sec" id="ltCsv">Übersicht als Tabelle speichern (Excel)</button><button class="ghost" id="ltClear">Liste leeren</button></div>
+    <p class="msg" id="ltMsg" role="status"></p>`;
+  $('ltQ').addEventListener('change', () => renderLeitung());
+  $('ltClear').addEventListener('click', () => { LT = []; renderLeitung(); });
+  $('ltCsv').addEventListener('click', async () => {
+    const r = [['Trainer', ...ms.map(m => MONATE[m] + ' (Std)'), 'Summe (Std)', 'Stundensatz', 'Betrag']];
+    names.forEach(n => { const o = byName[n], s = o.m[0] + o.m[1] + o.m[2]; r.push([n, ...o.m.map(fmtH), fmtH(s), o.satz.toLocaleString('de-DE', { minimumFractionDigits: 2 }), (s / 60 * o.satz).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })]); });
+    r.push(['Gesamt', ...tm.map(fmtH), fmtH(tm[0] + tm[1] + tm[2]), '', te.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })]);
+    const f = new File(['\uFEFF' + r.map(x => x.map(csvCell).join(';')).join('\r\n')], 'Uebersicht_' + y + '-Q' + q + '.csv', { type: 'text/csv' });
+    $('ltMsg').textContent = '';
+    await deliver([f], $('ltMsg'));
+  });
+}
+
+/* ---------- Start ---------- */
+if (inClaude) $('preview').classList.remove('hidden');
+if (!inClaude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+header();
+show(S.profile ? 'start' : 'setup');
+}

@@ -1,0 +1,60 @@
+ÜL-STUNDEN – Übungsleiter-Abrechnung als Handy-App
+===================================================
+
+Die App braucht keinen Server und speichert nichts zentral. Sie muss nur einmal
+als Webseite im Internet liegen, damit die Trainer sie öffnen und auf den
+Startbildschirm legen können.
+
+KOSTENLOS ONLINE STELLEN MIT CODEBERG PAGES (ca. 15 Minuten, einmalig)
+Codeberg wird von einem gemeinnützigen Verein in Berlin betrieben: kostenlos,
+ohne Werbung. Euer Code ist dort öffentlich sichtbar. Das ist unproblematisch,
+denn darin stehen keine Daten von Trainern.
+
+1. Auf https://codeberg.org ein kostenloses Konto anlegen.
+   Der Benutzername wird Teil der Adresse, z. B. "karate-stunden"
+   -> https://karate-stunden.codeberg.page
+2. Oben rechts "+" -> "Neues Repository":
+   - Name: pages
+   - Sichtbarkeit: öffentlich (nicht "privat" anhaken)
+   - "Repository initialisieren" anhaken
+   - Lizenz: MIT
+   - Standard-Branch: pages   (wichtig: statt "main" das Wort pages eintragen)
+   -> "Repository erstellen"
+3. Im neuen Repository: "Datei hinzufügen" -> "Dateien hochladen".
+   Alle Dateien aus diesem Ordner auf einmal markieren und hineinziehen
+   -> unten "Änderungen committen".
+4. Im Repository: "Einstellungen" -> "Webhooks" -> "Webhook hinzufügen"
+   -> "git-pages" wählen, alles so lassen -> "Webhook hinzufügen".
+5. Einmal etwas hochladen, damit die Seite erstellt wird: z. B. Schritt 3 mit
+   der Datei ANLEITUNG.txt wiederholen.
+6. Nach 1-2 Minuten https://BENUTZERNAME.codeberg.page öffnen.
+   Wenn die App erscheint: Link an die Trainer schicken.
+
+FÜR DIE TRAINER
+1. Link öffnen.
+   iPhone: in Safari, dann Teilen-Symbol > "Zum Home-Bildschirm".
+   Android: in Chrome, dann Menü > "App installieren".
+2. Die App vom Startbildschirm öffnen, Namen eingeben, fertig.
+   (iPhone: erst installieren, dann eintragen. Die installierte App hat ihren
+   eigenen Speicher.)
+3. Nach jedem Training: "+ Training eintragen". Die letzten Zeiten stehen als
+   Knöpfe bereit, also meist nur Datum prüfen und "Speichern" tippen.
+4. Zum Quartalsende: "Abrechnung" > Haken setzen > mit dem Finger
+   unterschreiben > "Abrechnung senden" > Abteilungsleitung auswählen.
+
+DATENSCHUTZ
+- Kein Server, keine Datenbank, keine Konten, keine Cookies, kein Tracking.
+- Alle Einträge liegen nur auf dem Handy des jeweiligen Trainers.
+- Schrift und PDF-Baustein liegen in diesem Ordner. Es werden keine fremden
+  Dienste (Google Fonts, CDNs) geladen.
+- Der Webhoster (Codeberg) sieht nur, dass die Seite aufgerufen wird.
+- Die Abteilungsleitung führt die CSV-Dateien unter "Mehr > Abrechnungen
+  zusammenführen" zusammen. Die Übersicht wird nur angezeigt, nicht gespeichert.
+
+ÄNDERUNGEN
+- Stundensatz, Ort und Abteilung kann jeder Trainer unter "Mehr" anpassen.
+  Voreinstellung: 13,00 EUR, Koblenz, Karate.
+- Die App beginnt mit dem 1. Quartal 2027 (Zeile const START in app.js).
+- Wenn ihr Dateien ändert, in sw.js die Zeile const CACHE = 'ul-stunden-v2'
+  hochzählen (v3, v4 ...), damit die Handys die neue Version laden.
+- Bei Handywechsel: "Mehr > Sicherung speichern", auf dem neuen Handy laden.

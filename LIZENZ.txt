@@ -1,0 +1,12 @@
+ÜL-Stunden – MIT-Lizenz
+
+Copyright (c) 2026
+
+Hiermit wird jeder Person kostenlos erlaubt, diese Software zu nutzen, zu kopieren,
+zu ändern und weiterzugeben. Die Software wird ohne jede Gewährleistung bereitgestellt.
+
+(Englischer Originaltext der MIT-Lizenz: https://opensource.org/license/mit)
+
+Enthaltene Bausteine:
+- jsPDF (jspdf.umd.min.js), MIT-Lizenz, https://github.com/parallax/jsPDF
+- Schrift Overpass (overpass-400/800.woff2), SIL Open Font License 1.1
