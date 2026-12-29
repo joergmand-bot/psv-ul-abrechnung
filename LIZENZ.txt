@@ -10,3 +10,6 @@ zu ändern und weiterzugeben. Die Software wird ohne jede Gewährleistung bereit
 Enthaltene Bausteine:
 - jsPDF (jspdf.umd.min.js), MIT-Lizenz, https://github.com/parallax/jsPDF
 - Schrift Overpass (overpass-400/800.woff2), SIL Open Font License 1.1
+
+Nicht unter der MIT-Lizenz: das Vereinslogo (logo.png und die App-Symbole icon-*.png).
+Die Rechte daran liegen beim Polizeisportverein Grün-Weiß Koblenz e.V.

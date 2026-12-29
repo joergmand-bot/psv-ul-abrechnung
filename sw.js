@@ -1,10 +1,10 @@
 // Offline-Cache für die App. Es werden keine Daten an einen Server gesendet.
-const CACHE = 'ul-stunden-v2';
+const CACHE = 'ul-stunden-v3';
 const FILES = [
-  './', './index.html', './app.js', './manifest.webmanifest',
+  './', './index.html', './app.js', './manifest.webmanifest', './saetze.json',
   './jspdf.umd.min.js',
   './overpass-400.woff2', './overpass-800.woff2',
-  './icon-180.png', './icon-192.png', './icon-512.png'
+  './logo.png', './icon-180.png', './icon-192.png', './icon-512.png'
 ];
 
 self.addEventListener('install', e => {

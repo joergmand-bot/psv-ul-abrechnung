@@ -2,13 +2,13 @@
 ===================================================
 
 Die App braucht keinen Server und speichert nichts zentral. Sie muss nur einmal
-als Webseite im Internet liegen, damit die Trainer sie öffnen und auf den
+als Webseite im Internet liegen, damit die Übungsleiterinnen und Übungsleiter sie öffnen und auf den
 Startbildschirm legen können.
 
 KOSTENLOS ONLINE STELLEN MIT GITHUB PAGES (ca. 15 Minuten, einmalig)
 GitHub ist ein US-Anbieter (Microsoft) und für öffentliche Projekte kostenlos.
 Euer Code ist dort öffentlich sichtbar. Das ist unproblematisch, denn darin
-stehen keine Daten von Trainern.
+stehen keine Daten von Übungsleiterinnen und Übungsleitern.
 
 1. Auf https://github.com ein kostenloses Konto anlegen.
    Der Benutzername wird Teil der Adresse, z. B. "karate-stunden"
@@ -24,9 +24,9 @@ stehen keine Daten von Trainern.
 4. Im Repository: "Settings" -> "Pages" -> "Deploy from a branch"
    -> Branch "main", Ordner "/ (root)" -> "Save".
 5. Nach einigen Minuten https://BENUTZERNAME.github.io öffnen.
-   Wenn die App erscheint: Link an die Trainer schicken.
+   Wenn die App erscheint: Link an die Übungsleiterinnen und Übungsleiter schicken.
 
-FÜR DIE TRAINER
+FÜR ÜBUNGSLEITERINNEN UND ÜBUNGSLEITER
 1. Link öffnen.
    iPhone: in Safari, dann Teilen-Symbol > "Zum Home-Bildschirm".
    Android: in Chrome, dann Menü > "App installieren".
@@ -40,18 +40,31 @@ FÜR DIE TRAINER
 
 DATENSCHUTZ
 - Kein Server, keine Datenbank, keine Konten, keine Cookies, kein Tracking.
-- Alle Einträge liegen nur auf dem Handy des jeweiligen Trainers.
+- Alle Einträge liegen nur auf dem Handy der jeweiligen Person.
 - Schrift und PDF-Baustein liegen in diesem Ordner. Es werden keine fremden
   Dienste (Google Fonts, CDNs) geladen.
 - Der Webhoster (GitHub) sieht nur, dass die Seite aufgerufen wird, und
   speichert dabei die IP-Adresse des Besuchers. Eingaben sieht er nicht.
-- Die Abteilungsleitung führt die CSV-Dateien unter "Mehr > Abrechnungen
-  zusammenführen" zusammen. Die Übersicht wird nur angezeigt, nicht gespeichert.
+- Die Abteilungsleitung führt die CSV-Dateien unter "Mehr >
+  Admin-Bereich öffnen" zusammen. Die Übersicht wird nur angezeigt, nicht
+  gespeichert.
+- Übungsleiterinnen und Übungsleiter können eine Anmeldung (Name, Funktion, Abteilung, Datum) als Nachricht
+  schicken. Die Liste der Anmeldungen liegt nur auf dem Gerät der Leitung.
 
 ÄNDERUNGEN
-- Stundensatz, Ort und Abteilung kann jeder Trainer unter "Mehr" anpassen.
-  Voreinstellung: 13,00 EUR, Koblenz, Karate.
+- Übungsleiter/in (13,00 Euro) oder Assistenz-Übungsleiter/in (6,50 Euro)
+  wählt jede Person beim ersten Start.
+  Funktion, Ort und Abteilung lassen sich unter "Mehr" anpassen.
+  Voreinstellung: Koblenz, Karate.
+- Stundensätze ändern: "Mehr > Admin-Bereich öffnen > Stundensätze ändern".
+  Die App bereitet den Text für die Datei saetze.json vor. Er muss bei GitHub
+  eingefügt werden. Erst dann gilt er für alle Handys.
+- Der Admin-Bereich ist mit einem Kennwort geschützt. Es wird beim ersten Öffnen
+  festgelegt und gilt überall, sobald der Text bei GitHub eingefügt ist. In der
+  Datei saetze.json steht nur ein Prüfwert, nicht das Kennwort.
+  Kennwort vergessen: im Admin-Bereich auf "Kennwort vergessen" tippen und den
+  neuen Text bei GitHub einfügen.
 - Die App beginnt mit dem 1. Quartal 2027 (Zeile const START in app.js).
-- Wenn ihr Dateien ändert, in sw.js die Zeile const CACHE = 'ul-stunden-v2'
+- Wenn ihr Dateien ändert, in sw.js die Zeile const CACHE = 'ul-stunden-v3'
   hochzählen (v3, v4 ...), damit die Handys die neue Version laden.
 - Bei Handywechsel: "Mehr > Sicherung speichern", auf dem neuen Handy laden.

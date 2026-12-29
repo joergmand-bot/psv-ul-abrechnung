@@ -17,7 +17,7 @@ function load() {
   return null;
 }
 let S = load() || { profile: null, entries: [], sig: '', sent: {} };
-S.entries ||= []; S.sent ||= {};
+S.entries ||= []; S.sent ||= {}; S.reg ||= [];
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { canStore = false; }
@@ -42,7 +42,49 @@ const qName = Q => Q.q + '. Quartal ' + Q.y;
 const qMonths = Q => [0, 1, 2].map(i => (Q.q - 1) * 3 + i);
 const qShift = (Q, n) => { let i = Q.y * 4 + (Q.q - 1) + n; return { y: Math.floor(i / 4), q: i % 4 + 1 }; };
 const inQ = (e, Q) => { const x = qOf(e.date); return x.y === Q.y && x.q === Q.q; };
-const satz = () => parseSatz(S.profile?.satz ?? 13);
+
+const ROLLEN = { trainer: 'Übungsleiter/in', assistent: 'Assistenz-Übungsleiter/in' };
+// Profile aus älteren Versionen haben keine Funktion: am Stundensatz erkennen
+const rolle = () => ROLLEN[S.profile?.rolle] ? S.profile.rolle : parseSatz(S.profile?.satz ?? 13) === 6.5 ? 'assistent' : 'trainer';
+
+/* ---------- Stundensätze: Datei saetze.json neben der App, gültig je ab Quartal ---------- */
+const SKEY = 'ul-stunden-saetze';
+let SAETZE = [{ ab: '2027-Q1', trainer: 13, assistent: 6.5 }];
+// Kennwort des Admin-Bereichs: nur ein Prüfwert (PBKDF2), nie das Kennwort selbst
+const KKEY = 'ul-stunden-admin';
+let KWALLE = null, KWHIER = null; // aus saetze.json / nur auf diesem Gerät
+const okKw = k => !!k && /^[0-9a-f]{32}$/.test(k.salz) && /^[0-9a-f]{64}$/.test(k.wert) && Number.isInteger(k.runden) && k.runden >= 1e5 && k.runden <= 5e6;
+const okSatz = v => typeof v === 'number' && v > 0 && v <= 100;
+function takeSaetze(d) {
+  const l = d?.saetze;
+  if (!Array.isArray(l) || !l.length || !l.every(x => /^\d{4}-Q[1-4]$/.test(x?.ab) && okSatz(x.trainer) && okSatz(x.assistent))) return false;
+  const neu = l.map(x => ({ ab: x.ab, trainer: x.trainer, assistent: x.assistent })).sort((a, b) => a.ab.localeCompare(b.ab));
+  const kw = okKw(d.kennwort) ? { salz: d.kennwort.salz, runden: d.kennwort.runden, wert: d.kennwort.wert } : null;
+  if (JSON.stringify([neu, kw]) === JSON.stringify([SAETZE, KWALLE])) return false;
+  SAETZE = neu; KWALLE = kw; return true;
+}
+try { takeSaetze(JSON.parse(localStorage.getItem(SKEY))); } catch (e) {}
+try { const k = JSON.parse(localStorage.getItem(KKEY)); if (okKw(k)) KWHIER = k; } catch (e) {}
+const satzAt = (Q, r) => (SAETZE.filter(x => x.ab <= qKey(Q)).pop() || SAETZE[0])[r];
+// Gesendete Quartale behalten Satz und Funktion vom Tag des Sendens
+const rolleQ = Q => ROLLEN[S.sent[qKey(Q)]?.rolle] ? S.sent[qKey(Q)].rolle : rolle();
+const satzQ = Q => okSatz(S.sent[qKey(Q)]?.satz) ? S.sent[qKey(Q)].satz : satzAt(Q, rolle());
+async function loadSaetze() {
+  if (inClaude) return;
+  try {
+    const r = await fetch('./saetze.json', { cache: 'no-cache' });
+    if (!r.ok || !takeSaetze(await r.json())) return;
+    try { localStorage.setItem(SKEY, JSON.stringify({ saetze: SAETZE, kennwort: KWALLE })); } catch (e) {}
+    fillRollen();
+    if (!$('v-start').classList.contains('hidden')) renderStart();
+    if (!$('v-abr').classList.contains('hidden')) renderAbr();
+    if (!$('v-leitung').classList.contains('hidden')) { if (adOffen) { renderSaetze(); renderKw(); } else lockView(); }
+  } catch (e) {}
+}
+function fillRollen() {
+  const Q = clampQ(qOf(today()));
+  ['sRolle', 'mRolle'].forEach(id => [...$(id).options].forEach(o => { if (ROLLEN[o.value]) o.textContent = ROLLEN[o.value] + ': ' + fmtEur(satzAt(Q, o.value)); }));
+}
 
 /* ---------- Feiertage Rheinland-Pfalz (+ Tage aus dem Formular) ---------- */
 const holiCache = {};
@@ -70,11 +112,13 @@ const START = { y: 2027, q: 1 };
 const qNum = Q => Q.y * 4 + Q.q;
 const clampQ = Q => qNum(Q) < qNum(START) ? { ...START } : Q;
 let viewQ = clampQ(qOf(today()));
+let adOffen = false; // Admin-Bereich entsperrt, bis man ihn verlässt
 const views = ['setup', 'start', 'abr', 'mehr', 'leitung'];
 function show(v) {
+  if (v !== 'leitung') adOffen = false;
   views.forEach(x => $('v-' + x).classList.toggle('hidden', x !== v));
   $('nav').classList.toggle('hidden', v === 'setup');
-  document.querySelectorAll('nav button').forEach(b => b.toggleAttribute('aria-current', b.dataset.v === v || (v === 'leitung' && b.dataset.v === 'mehr')));
+  document.querySelectorAll('nav button').forEach(b => (b.dataset.v === v || (v === 'leitung' && b.dataset.v === 'mehr')) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (b4(v)) b4(v)();
   scrollTo(0, 0);
 }
@@ -91,7 +135,9 @@ $('setupForm').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('sName').value.trim();
   if (!name) { $('sName').focus(); return; }
-  S.profile = { name, abt: $('sAbt').value.trim(), ort: $('sOrt').value.trim(), satz: $('sSatz').value.trim() || '13,00' };
+  const r = $('sRolle').value;
+  if (!ROLLEN[r]) { $('sRolle').focus(); return; }
+  S.profile = { name, abt: $('sAbt').value.trim(), ort: $('sOrt').value.trim(), rolle: r };
   save(); askPersist(); header(); show('start');
 });
 
@@ -110,7 +156,7 @@ function renderStart() {
   $('qPrev').disabled = qNum(viewQ) <= qNum(START);
   const mm = monthMin(viewQ), tot = mm[0] + mm[1] + mm[2], max = Math.max(...mm, 60);
   $('hTot').textContent = fmtH(tot);
-  $('hEur').textContent = '= ' + fmtEur(tot / 60 * satz());
+  $('hEur').textContent = '= ' + fmtEur(tot / 60 * satzQ(viewQ));
   const curM = new Date().getMonth(), curQ = qKey(qOf(today())) === qKey(viewQ);
   $('hBars').innerHTML = qMonths(viewQ).map((m, i) =>
     `<div class="${curQ && m === curM ? 'cur' : ''}"><small>${fmtH(mm[i])} Std</small><i style="height:${Math.round(mm[i] / max * 70)}%"></i>${MONATE[m]}</div>`).join('');
@@ -145,6 +191,7 @@ function renderStart() {
     $('list').querySelectorAll('.entry').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.id)));
   }
   renderInstall();
+  $('anmCard').classList.toggle('hidden', !!S.anm);
 }
 $('qPrev').addEventListener('click', () => { viewQ = clampQ(qShift(viewQ, -1)); renderStart(); });
 $('qNext').addEventListener('click', () => { viewQ = qShift(viewQ, 1); renderStart(); });
@@ -233,10 +280,18 @@ function renderAbr() {
   const mm = monthMin(viewQ), tot = mm[0] + mm[1] + mm[2];
   $('sumBody').innerHTML = qMonths(viewQ).map((m, i) => `<tr><td>${MONATE[m]}</td><td>${fmtH(mm[i])} Std</td></tr>`).join('') +
     `<tr><td>Summe</td><td>${fmtH(tot)} Std</td></tr>
-     <tr><td>× ${fmtEur(satz())} pro Stunde</td><td></td></tr>
-     <tr class="t"><td>Auszahlungsbetrag</td><td>${fmtEur(tot / 60 * satz())}</td></tr>`;
+     <tr><td>× ${fmtEur(satzQ(viewQ))} pro Stunde</td><td></td></tr>
+     <tr class="t"><td>Auszahlungsbetrag</td><td>${fmtEur(tot / 60 * satzQ(viewQ))}</td></tr>`;
   const s = S.sent[qKey(viewQ)];
   $('sentInfo').innerHTML = s ? `<div class="sent">Gesendet am ${esc(fmtDate(s.date))} (${esc(s.h)} Std).${s.h !== fmtH(tot) ? ' <b>Seitdem geändert</b> – bitte neu senden.' : ''}</div>` : '';
+  const neu = satzAt(viewQ, rolle());
+  if (s && (satzQ(viewQ) !== neu || rolleQ(viewQ) !== rolle())) {
+    $('sentInfo').innerHTML += `<div class="nudge">Gesendet als ${ROLLEN[rolleQ(viewQ)]} mit ${fmtEur(satzQ(viewQ))} pro Stunde. Aktuell wären es ${fmtEur(neu)} als ${ROLLEN[rolle()]}.<button id="reSatz">Mit ${fmtEur(neu)} neu berechnen</button></div>`;
+    $('reSatz').addEventListener('click', async () => {
+      if (!(await ask('Neu berechnen?', 'Dieses Quartal wird mit ' + fmtEur(neu) + ' pro Stunde neu berechnet. Du musst die Abrechnung danach noch einmal senden.'))) return;
+      delete S.sent[qKey(viewQ)]; save(); renderAbr();
+    });
+  }
   $('aOrt').value ||= S.profile?.ort || '';
   $('aDat').value ||= today();
   $('aMsg').textContent = '';
@@ -283,6 +338,7 @@ function buildPdf(Q, ort, datum) {
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
   doc.text('Name, Vorname Übungsleiterin/Übungsleiter:', L, 20);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(p.name, L + 70, 20);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text('Funktion: ' + ROLLEN[rolleQ(Q)], L + W, 20, { align: 'right' });
   doc.setLineWidth(0.2); doc.line(L + 69, 21, L + 180, 21);
 
   const top = 25, rh = 3.95;
@@ -348,8 +404,8 @@ function buildPdf(Q, ort, datum) {
   doc.line(bx + 2, fy + 14.6, bx + bwid - 2, fy + 14.6);
   doc.setFont('helvetica', 'bold'); doc.text('Summe:', bx + 2, fy + 17.8); doc.text(fmtH(tot) + ' Stunden', bx + bwid - 2, fy + 17.8, { align: 'right' });
   doc.setFont('helvetica', 'normal');
-  doc.text('Gesamtstd. × ' + fmtEur(satz()) + ' =', bx + 2, fy + 21.8); doc.text(fmtEur(tot / 60 * satz()), bx + bwid - 2, fy + 21.8, { align: 'right' });
-  doc.setFont('helvetica', 'bold'); doc.text('Auszahlungsbetrag:', bx + 2, fy + 26.5); doc.text(fmtEur(tot / 60 * satz()), bx + bwid - 2, fy + 26.5, { align: 'right' });
+  doc.text('Gesamtstd. × ' + fmtEur(satzQ(Q)) + ' =', bx + 2, fy + 21.8); doc.text(fmtEur(tot / 60 * satzQ(Q)), bx + bwid - 2, fy + 21.8, { align: 'right' });
+  doc.setFont('helvetica', 'bold'); doc.text('Auszahlungsbetrag:', bx + 2, fy + 26.5); doc.text(fmtEur(tot / 60 * satzQ(Q)), bx + bwid - 2, fy + 26.5, { align: 'right' });
 
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
   doc.text('Bemerkung (vom Verein):', L + 118, fy + 28);
@@ -365,8 +421,8 @@ function buildPdf(Q, ort, datum) {
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function buildCsv(Q) {
   const p = S.profile;
-  const rows = [['Name', 'Abteilung', 'Jahr', 'Quartal', 'Datum', 'Von', 'Bis', 'Stunden', 'Vertretung für', 'Stundensatz']];
-  quarterEntries(Q).forEach(e => rows.push([p.name, p.abt, Q.y, Q.q, fmtDate(e.date), e.von, e.bis, fmtH(e.min), e.vert, satz().toLocaleString('de-DE', { minimumFractionDigits: 2 })]));
+  const rows = [['Name', 'Abteilung', 'Jahr', 'Quartal', 'Datum', 'Von', 'Bis', 'Stunden', 'Vertretung für', 'Stundensatz', 'Funktion']];
+  quarterEntries(Q).forEach(e => rows.push([p.name, p.abt, Q.y, Q.q, fmtDate(e.date), e.von, e.bis, fmtH(e.min), e.vert, satzQ(Q).toLocaleString('de-DE', { minimumFractionDigits: 2 }), ROLLEN[rolleQ(Q)]]));
   return new Blob(['\uFEFF' + rows.map(r => r.map(csvCell).join(';')).join('\r\n')], { type: 'text/csv' });
 }
 const safeName = s => s.replace(/[äÄöÖüÜß]/g, c => ({ ä: 'ae', Ä: 'Ae', ö: 'oe', Ö: 'Oe', ü: 'ue', Ü: 'Ue', ß: 'ss' }[c])).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
@@ -411,7 +467,7 @@ $('sendBtn').addEventListener('click', async () => {
   $('aMsg').textContent = '';
   if (await deliver([pdf, csv], $('aMsg'))) {
     const mm = monthMin(Q);
-    S.sent[qKey(Q)] = { date: today(), h: fmtH(mm[0] + mm[1] + mm[2]) }; save();
+    S.sent[qKey(Q)] = { date: today(), h: fmtH(mm[0] + mm[1] + mm[2]), satz: satzQ(Q), rolle: rolleQ(Q) }; save();
     const m = $('aMsg').textContent; renderAbr(); $('aMsg').textContent = m || 'Fertig. Danke!';
   }
 });
@@ -425,11 +481,12 @@ $('pdfBtn').addEventListener('click', async () => {
 /* ---------- Mehr ---------- */
 function renderMehr() {
   const p = S.profile || {};
-  $('mName').value = p.name || ''; $('mAbt').value = p.abt || ''; $('mOrt').value = p.ort || ''; $('mSatz').value = p.satz || '';
-  $('mSaved').textContent = '';
+  $('mName').value = p.name || ''; $('mAbt').value = p.abt || ''; $('mOrt').value = p.ort || ''; $('mRolle').value = rolle();
+  $('mSaved').textContent = ''; $('anmMsg2').textContent = '';
+  $('anmInfo').textContent = S.anm && S.anm !== 'aus' ? 'Gesendet am ' + fmtDate(S.anm) + '. Wenn sich Name oder Funktion geändert haben, sende sie noch einmal.' : 'Damit weiß die Abteilungsleitung, dass du die App nutzt.';
 }
-['mName', 'mAbt', 'mOrt', 'mSatz'].forEach(id => $(id).addEventListener('change', () => {
-  S.profile = { name: $('mName').value.trim() || S.profile.name, abt: $('mAbt').value.trim(), ort: $('mOrt').value.trim(), satz: $('mSatz').value.trim() || '13,00' };
+['mName', 'mRolle', 'mAbt', 'mOrt'].forEach(id => $(id).addEventListener('change', () => {
+  S.profile = { name: $('mName').value.trim() || S.profile.name, abt: $('mAbt').value.trim(), ort: $('mOrt').value.trim(), rolle: $('mRolle').value };
   save(); header(); $('mSaved').textContent = 'Gespeichert.';
 }));
 $('bkSave').addEventListener('click', async () => {
@@ -444,17 +501,18 @@ $('bkFile').addEventListener('change', async () => {
     const d = JSON.parse(await f.text());
     if (d.app !== 'ul-stunden' || !Array.isArray(d.entries)) throw 0;
     if (!(await ask('Sicherung laden?', 'Die Einträge auf diesem Handy werden durch die Sicherung ersetzt (' + d.entries.length + ' Einträge).'))) return;
-    S = { profile: d.profile, entries: d.entries, sig: d.sig || '', sent: d.sent || {} };
+    S = { profile: d.profile, entries: d.entries, sig: d.sig || '', sent: d.sent || {}, anm: d.anm || '', reg: Array.isArray(d.reg) ? d.reg : S.reg };
     save(); header(); renderMehr(); $('bkMsg').textContent = 'Sicherung geladen.';
   } catch (e) { $('bkMsg').textContent = 'Das ist keine gültige Sicherungsdatei.'; }
 });
 $('wipeBtn').addEventListener('click', async () => {
-  if (!(await ask('Alle Daten löschen?', 'Alle Einträge, deine Angaben und deine Unterschrift werden von diesem Handy gelöscht. Das lässt sich nicht rückgängig machen.'))) return;
-  S = { profile: null, entries: [], sig: '', sent: {} };
-  try { localStorage.removeItem(KEY); } catch (e) {}
+  if (!(await ask('Alle Daten löschen?', 'Alle Einträge, deine Angaben und deine Unterschrift' + (S.reg.length ? ' sowie die Liste der Anmeldungen' : '') + ' werden von diesem Handy gelöscht. Das lässt sich nicht rückgängig machen.'))) return;
+  S = { profile: null, entries: [], sig: '', sent: {}, reg: [] };
+  KWHIER = null; LT = [];
+  try { localStorage.removeItem(KEY); localStorage.removeItem(KKEY); } catch (e) {}
   header(); show('setup');
 });
-$('toLeitung').addEventListener('click', () => show('leitung'));
+$('toLeitung').addEventListener('click', () => { adOffen = false; lockView(); show('leitung'); });
 $('ltBack').addEventListener('click', () => show('mehr'));
 
 /* ---------- Installation ---------- */
@@ -470,6 +528,151 @@ function renderInstall() {
     ${installEvt ? '<p><button class="sec" id="instBtn" style="width:100%">App installieren</button></p>' : ''}</div>`;
   $('instBtn')?.addEventListener('click', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderInstall(); });
 }
+
+/* ---------- Anmeldung bei der Abteilungsleitung (nur auf Knopfdruck, als Textnachricht) ---------- */
+const MARKE = 'ÜL-Stunden-Anmeldung';
+const feld = s => String(s || '').replace(/[|\r\n]+/g, ' ').trim();
+async function sendAnm(msgEl) {
+  const p = S.profile, text = [MARKE, feld(p.name), ROLLEN[rolle()], feld(p.abt) || '-', fmtDate(today())].join(' | ');
+  msgEl.textContent = '';
+  try {
+    if (navigator.share && !inClaude) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); msgEl.textContent = 'Text kopiert. Füge ihn in eine Nachricht an die Abteilungsleitung ein.'; }
+  } catch (e) {
+    msgEl.textContent = e?.name === 'AbortError' ? 'Senden abgebrochen.' : 'Bitte diesen Text an die Abteilungsleitung schicken: ' + text;
+    return;
+  }
+  S.anm = today(); save();
+  msgEl.textContent ||= 'Fertig. Danke!';
+}
+$('anmBtn').addEventListener('click', () => sendAnm($('anmMsg')));
+$('anmBtn2').addEventListener('click', () => sendAnm($('anmMsg2')));
+$('anmNo').addEventListener('click', () => { S.anm = 'aus'; save(); $('anmCard').classList.add('hidden'); });
+
+/* ---------- Leitung: Liste der Anmeldungen (nur auf diesem Gerät) ---------- */
+function renderReg() {
+  const l = [...S.reg].sort((a, b) => a.name.localeCompare(b.name, 'de')), n = r => l.filter(x => x.rolle === r).length;
+  $('regList').innerHTML = !l.length ? '<p class="muted">Noch niemand in der Liste.</p>' :
+    `<p><b>${l.length} angemeldet</b> (${n('trainer')} Übungsleiter/innen, ${n('assistent')} Assistenz)</p><table class="lt reg"><thead><tr><th>Name</th><th>Seit</th><th></th></tr></thead><tbody>` +
+    l.map((x, i) => `<tr><td><b>${esc(x.name)}</b><br><span class="muted">${ROLLEN[x.rolle]}${x.abt ? ' · ' + esc(x.abt) : ''}</span></td><td>${esc(fmtDate(x.date))}</td><td><button class="ghost" data-i="${i}" aria-label="${esc(x.name)} entfernen">Entfernen</button></td></tr>`).join('') + '</tbody></table>';
+  $('regList').querySelectorAll('button').forEach(b => b.addEventListener('click', async () => {
+    const x = l[+b.dataset.i];
+    if (!(await ask('Aus der Liste entfernen?', x.name + ' wird nur aus dieser Liste entfernt.'))) return;
+    S.reg = S.reg.filter(r => r !== x); save(); renderReg();
+  }));
+}
+$('regAdd').addEventListener('click', () => {
+  const re = /ÜL-Stunden-Anmeldung\s*\|([^|\n]+)\|\s*(Übungsleiter\/in|Assistenz-Übungsleiter\/in)\s*\|([^|\n]*)\|\s*(\d{2})\.(\d{2})\.(\d{4})/g;
+  let n = 0;
+  for (const m of $('regText').value.normalize('NFC').matchAll(re)) {
+    const name = m[1].trim(), abt = m[3].trim(); if (!name) continue;
+    const rec = { name, rolle: m[2] === ROLLEN.trainer ? 'trainer' : 'assistent', abt: abt === '-' ? '' : abt, date: m[6] + '-' + m[5] + '-' + m[4] };
+    // gleiche Person: neue Angaben übernehmen, erstes Datum behalten
+    const old = S.reg.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (old) { if (old.date < rec.date) rec.date = old.date; Object.assign(old, rec); } else S.reg.push(rec);
+    n++;
+  }
+  if (!n) { $('regMsg').textContent = 'Keine Anmeldung gefunden. Bitte die ganze Nachricht einfügen.'; return; }
+  save(); askPersist(); $('regText').value = ''; renderReg();
+  $('regMsg').textContent = n === 1 ? '1 Anmeldung übernommen.' : n + ' Anmeldungen übernommen.';
+});
+
+/* ---------- Leitung: Kennwort ----------
+   Hält andere davon ab, den Bereich einfach zu öffnen. Die Sätze schützt der GitHub-Zugang. */
+const hex = b => [...new Uint8Array(b)].map(x => pad(x.toString(16))).join('');
+async function kwWert(kw, salz, runden) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(kw.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new Uint8Array(salz.match(/../g).map(x => parseInt(x, 16))), iterations: runden }, k, 256));
+}
+let kwSetzen = false, kwLost = false;
+function lockView(aendern = false, lost = false) {
+  kwLost = lost; $('kwLost').classList.toggle('hidden', aendern || !(KWALLE || KWHIER)); $('adOut').classList.add('hidden');
+  kwSetzen = aendern || !(KWALLE || KWHIER);
+  $('adInner').classList.add('hidden'); $('kwForm').classList.remove('hidden');
+  $('kwRep').classList.toggle('hidden', !kwSetzen); $('kw2').required = kwSetzen;
+  $('kw1').value = $('kw2').value = ''; $('kw1').autocomplete = kwSetzen ? 'new-password' : 'current-password';
+  $('kwT').textContent = aendern ? 'Neues Kennwort' : kwSetzen ? 'Kennwort festlegen' : 'Kennwort eingeben';
+  $('kwP').textContent = (lost ? 'Du brauchst dafür den GitHub-Zugang. ' : '') + (kwSetzen ? 'Mindestens 10 Zeichen. Nimm ein Kennwort, das du nirgends sonst benutzt.' : 'Der Bereich ist nur für die Abteilungsleitung.');
+  $('kwGo').textContent = kwSetzen ? 'Kennwort speichern' : 'Öffnen'; $('kwMsg').textContent = '';
+}
+function openAdmin() {
+  adOffen = true; $('kw1').value = $('kw2').value = '';
+  $('kwForm').classList.add('hidden'); $('adInner').classList.remove('hidden');
+  renderSaetze(); renderKw(); renderReg(); $('regMsg').textContent = '';
+}
+function renderKw() {
+  if (kwNeu && KWALLE?.wert === kwNeu.wert) kwNeu = null;
+  const offen = kwNeu || !KWALLE;
+  $('kwInfo').textContent = kwNeu && KWALLE ? 'Das neue Kennwort gilt erst, wenn der Text bei GitHub eingefügt ist. Bis dahin gilt das alte.' : KWALLE ? 'Das Kennwort gilt auf allen Handys.' : 'Das Kennwort gilt bisher nur auf diesem Gerät. Damit es überall gilt, muss der Text einmal bei GitHub eingefügt werden.';
+  $('kwShow').classList.toggle('hidden', !offen);
+}
+$('kwForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const kw = $('kw1').value, msg = $('kwMsg');
+  if (kwSetzen && kw.length < 10) { msg.textContent = 'Bitte mindestens 10 Zeichen verwenden.'; return; }
+  if (kwSetzen && kw !== $('kw2').value) { msg.textContent = 'Die beiden Eingaben sind verschieden.'; return; }
+  msg.textContent = 'Einen Moment …'; $('kwGo').disabled = true;
+  try {
+    if (kwSetzen) {
+      const salz = hex(crypto.getRandomValues(new Uint8Array(16))), runden = 600000;
+      const neu = { salz, runden, wert: await kwWert(kw, salz, runden) };
+      if (kwLost) {
+        kwNeu = neu; pend = null; $('kw1').value = $('kw2').value = '';
+        msg.textContent = 'Das neue Kennwort gilt, sobald der Text unten bei GitHub eingefügt ist.'; $('kwGo').disabled = false; showText(); return;
+      }
+      if (KWALLE) kwNeu = neu;
+      else { KWHIER = neu; try { localStorage.setItem(KKEY, JSON.stringify(neu)); } catch (x) {} }
+      if (!$('v-leitung').classList.contains('hidden')) { openAdmin(); showText(); }
+    } else {
+      const k = KWALLE || KWHIER;
+      if (await kwWert(kw, k.salz, k.runden) !== k.wert) { msg.textContent = 'Das Kennwort stimmt nicht.'; $('kw1').value = ''; $('kw1').focus(); }
+      else if (!$('v-leitung').classList.contains('hidden')) openAdmin();
+    }
+  } catch (x) { msg.textContent = 'Die Kennwortprüfung geht in diesem Browser nicht.'; }
+  $('kwGo').disabled = false;
+});
+$('kwLost').addEventListener('click', () => lockView(true, true));
+$('kwShow').addEventListener('click', () => showText());
+$('kwNew').addEventListener('click', () => { lockView(true); scrollTo(0, 0); });
+
+/* ---------- Leitung: Stundensätze ---------- */
+const parseQ = k => ({ y: +k.slice(0, 4), q: +k.slice(6) });
+function renderSaetze() {
+  $('adList').innerHTML = '<thead><tr><th>Gültig ab</th><th>Übungsleiter/in</th><th>Assistenz</th></tr></thead><tbody>' +
+    SAETZE.map(x => `<tr><td>${esc(qName(parseQ(x.ab)))}</td><td>${fmtEur(x.trainer)}</td><td>${fmtEur(x.assistent)}</td></tr>`).join('') + '</tbody>';
+  const Q = clampQ(qOf(today()));
+  $('adAb').innerHTML = [0, 1, 2, 3, 4].map(i => qShift(Q, i)).map(x => `<option value="${qKey(x)}">${esc(qName(x))}</option>`).join('');
+  fillSaetze();
+}
+function fillSaetze() {
+  const Q = parseQ($('adAb').value), f = v => v.toLocaleString('de-DE', { minimumFractionDigits: 2 });
+  $('adT').value = f(satzAt(Q, 'trainer')); $('adA').value = f(satzAt(Q, 'assistent'));
+  pend = null; $('adOut').classList.add('hidden'); $('adMsg').textContent = '';
+}
+$('adAb').addEventListener('change', fillSaetze);
+['adT', 'adA'].forEach(i => $(i).addEventListener('input', () => $('adOut').classList.add('hidden')));
+$('adMake').addEventListener('click', () => {
+  const ab = $('adAb').value, trainer = parseSatz($('adT').value), assistent = parseSatz($('adA').value);
+  if (!okSatz(trainer) || !okSatz(assistent)) { $('adMsg').textContent = 'Bitte für beide einen Betrag zwischen 0,01 € und 100 € eintragen.'; return; }
+  const l = SAETZE.filter(x => x.ab !== ab).concat({ ab, trainer, assistent }).sort((a, b) => a.ab.localeCompare(b.ab));
+  pend = l; showText();
+  $('adMsg').textContent = 'Noch nicht aktiv. Bitte die drei Schritte oben ausführen.';
+});
+let pend = null, kwNeu = null; // vorbereitete Sätze / vorbereitetes Kennwort
+function showText() {
+  const kw = kwNeu || KWALLE || KWHIER;
+  $('adText').value = '{ "saetze": [\n' + (pend || SAETZE).map(x => '  ' + JSON.stringify(x)).join(',\n') + '\n]' + (kw ? ',\n"kennwort": ' + JSON.stringify(kw) : '') + ' }\n';
+  // Bei GitHub Pages ergibt sich die Bearbeiten-Seite aus der Adresse der App
+  const gh = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/), repo = location.pathname.split('/')[1];
+  if (gh && repo) $('adLink').href = 'https://github.com/' + gh[1] + '/' + repo + '/edit/main/saetze.json';
+  $('adCopy').textContent = 'Text kopieren';
+  $('adOut').classList.remove('hidden');
+  $('adOut').scrollIntoView({ block: 'start' });
+}
+$('adCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('adText').value); $('adCopy').textContent = 'Kopiert ✓'; setTimeout(() => { $('adCopy').textContent = 'Text kopieren'; }, 2500); }
+  catch (e) { $('adText').focus(); $('adText').select(); $('adCopy').textContent = 'Text ist markiert, bitte kopieren'; }
+});
 
 /* ---------- Leitung: CSV zusammenführen ---------- */
 let LT = []; // {name, abt, y, q, date(iso), min, vert, satz}
@@ -526,7 +729,7 @@ function renderLeitung(bad = []) {
     <label for="ltQ">Quartal</label>
     <select id="ltQ">${qs.map(k => { const [a, b] = k.split('-'); return `<option value="${k}" ${k === sel ? 'selected' : ''}>${b}. Quartal ${a}</option>`; }).join('')}</select>
     <div class="card scroll" style="padding:8px 10px"><table class="lt">
-      <thead><tr><th class="name">Trainer</th>${ms.map(m => `<th>${MONATE[m].slice(0, 3)}</th>`).join('')}<th>Std</th><th>Betrag</th></tr></thead>
+      <thead><tr><th class="name">Name</th>${ms.map(m => `<th>${MONATE[m].slice(0, 3)}</th>`).join('')}<th>Std</th><th>Betrag</th></tr></thead>
       <tbody>${body}</tbody>
       <tfoot><tr><td class="name">Gesamt (${names.length})</td>${tm.map(v => `<td>${fmtH(v)}</td>`).join('')}<td>${fmtH(tm[0] + tm[1] + tm[2])}</td><td>${fmtEur(te)}</td></tr></tfoot>
     </table></div>
@@ -536,7 +739,7 @@ function renderLeitung(bad = []) {
   $('ltQ').addEventListener('change', () => renderLeitung());
   $('ltClear').addEventListener('click', () => { LT = []; renderLeitung(); });
   $('ltCsv').addEventListener('click', async () => {
-    const r = [['Trainer', ...ms.map(m => MONATE[m] + ' (Std)'), 'Summe (Std)', 'Stundensatz', 'Betrag']];
+    const r = [['Name', ...ms.map(m => MONATE[m] + ' (Std)'), 'Summe (Std)', 'Stundensatz', 'Betrag']];
     names.forEach(n => { const o = byName[n], s = o.m[0] + o.m[1] + o.m[2]; r.push([n, ...o.m.map(fmtH), fmtH(s), o.satz.toLocaleString('de-DE', { minimumFractionDigits: 2 }), (s / 60 * o.satz).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })]); });
     r.push(['Gesamt', ...tm.map(fmtH), fmtH(tm[0] + tm[1] + tm[2]), '', te.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })]);
     const f = new File(['\uFEFF' + r.map(x => x.map(csvCell).join(';')).join('\r\n')], 'Uebersicht_' + y + '-Q' + q + '.csv', { type: 'text/csv' });
@@ -551,5 +754,8 @@ if (!inClaude && 'serviceWorker' in navigator && (location.protocol === 'https:'
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 header();
+fillRollen();
 show(S.profile ? 'start' : 'setup');
+loadSaetze();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadSaetze(); });
 }

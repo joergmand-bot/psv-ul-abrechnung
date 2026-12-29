@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ÜL-Stunden</title>
-<meta name="claude:search" content="Handy-App für Übungsleiter und Trainer im Sportverein: Trainingsstunden mit Datum, Uhrzeit und Vertretung eintragen und zum Quartalsende eine unterschriebene PDF-Abrechnung senden. Alle Daten bleiben auf dem eigenen Gerät. Eine Leitungsansicht führt die Abrechnungen aller Trainer zu einer Übersicht zusammen. Ähnlich einem Stundenzettel oder einer Zeiterfassung.">
-<meta name="theme-color" content="#13242e">
+<meta name="claude:search" content="Handy-App für Übungsleiterinnen und Übungsleiter im Sportverein: Trainingsstunden mit Datum, Uhrzeit und Vertretung eintragen und zum Quartalsende eine unterschriebene PDF-Abrechnung senden. Alle Daten bleiben auf dem eigenen Gerät. Eine Leitungsansicht führt alle Abrechnungen zu einer Übersicht zusammen. Ähnlich einem Stundenzettel oder einer Zeiterfassung.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#181f1b" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ÜL-Stunden">
@@ -16,21 +17,22 @@
 <style>
 @font-face{font-family:Overpass;font-weight:400;font-display:swap;src:url(overpass-400.woff2) format("woff2")}
 @font-face{font-family:Overpass;font-weight:800;font-display:swap;src:url(overpass-800.woff2) format("woff2")}
-:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e9efe8);--soft:light-dark(#4d5f68,#a9bcc3);--card:light-dark(#ffffff,#132a34);--line:light-dark(#dcdfcf,#28485596);--sea:light-dark(#bfe3ee,#1b4757);--brown:light-dark(#a8551b,#e5934f);--acc:light-dark(#d6127e,#ff5fae);--warn:light-dark(#fff1c9,#4a3b12)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1311);--ink:light-dark(#16211b,#eaf1ed);--soft:light-dark(#55635c,#a5b5ac);--card:light-dark(#ffffff,#181f1b);--line:light-dark(#dbe2de,#303b35);--sea:light-dark(#e3f4ea,#1a3325);--brown:light-dark(#0a7136,#6fd397);--acc:light-dark(#0a7a3a,#4fc77f);--accink:light-dark(#ffffff,#06210f);--red:light-dark(#c01f38,#ff7d8c);--warn:light-dark(#fff1c9,#4a3b12);--head:light-dark(#ffffff,#181f1b);--headink:light-dark(#16211b,#eaf1ed);--hero:light-dark(#e3f4ea,#1a3325);--heroink:light-dark(#16211b,#eaf1ed);--bar:light-dark(#0a7a3a,#4fc77f);--cur:light-dark(#c01f38,#ff7d8c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 h1,h2,h3{font-weight:800;line-height:1.1;margin:0}
 button,input,select{font:inherit;color:inherit}
 input,select{font-size:16px;width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card)}
+select{padding-inline:8px}
 input:focus-visible,button:focus-visible,select:focus-visible,canvas:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 label{display:block;font-weight:800;font-size:15px;margin:14px 0 6px}
 button:disabled{opacity:.35;cursor:default}
 button{cursor:pointer;min-height:48px;border-radius:12px;border:0;padding:10px 16px;font-weight:800;font-size:16px}
-.big{width:100%;min-height:60px;font-size:19px;background:var(--acc);color:#fff}
+.big{width:100%;min-height:60px;font-size:19px;background:var(--acc);color:var(--accink)}
 .sec{background:var(--card);border:1.5px solid var(--line)}
 .ghost{background:none;border:1.5px solid var(--line)}
-.danger{background:none;color:var(--acc);border:1.5px solid var(--acc)}
+.danger{background:none;color:var(--red);border:1.5px solid var(--red)}
 .wrap{max-width:640px;margin:0 auto;padding:0 16px}
 .card{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
 .muted{color:var(--soft);font-size:14px}
@@ -43,16 +45,16 @@ button{cursor:pointer;min-height:48px;border-radius:12px;border:0;padding:10px 1
 <body>
 
 <style>
-header{background:#13242e;color:#fbfbf2;padding:calc(14px + env(safe-area-inset-top)) 0 14px}
+header{background:var(--head);color:var(--headink);border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top)) 0 8px}
 header .wrap{display:flex;align-items:center;gap:12px}
-header img{width:40px;height:40px;border-radius:10px;flex:none}
+header img{width:60px;height:60px;flex:none}
 header h1{font-size:22px}
 header p{margin:0;font-size:14px;opacity:.8}
 #preview{background:var(--warn);color:var(--ink);font-size:14px;padding:8px 0}
 </style>
 <header>
   <div class="wrap">
-    <img src="icon-192.png" alt="">
+    <img src="logo.png" alt="Logo Polizeisportverein Grün-Weiß Koblenz, Karate">
     <div><h1>ÜL-Stunden</h1><p id="hdrSub">Übungsleiter-Abrechnung</p></div>
   </div>
 </header>
@@ -60,24 +62,26 @@ header p{margin:0;font-size:14px;opacity:.8}
 
 <!-- ============ Ersteinrichtung ============ -->
 <style>
-#v-setup h2{font-size:34px;margin:22px 0 6px}
+#v-setup h2{font-size:34px;margin:14px 0 6px}
+.wlogo{display:block;width:150px;height:150px;margin:20px auto 0}
 #v-setup .lead{font-size:17px;margin:0 0 6px}
 .priv{background:var(--sea);border-radius:14px;padding:14px 16px;margin:18px 0;font-size:15px}
 .priv b{display:block;margin-bottom:2px}
 </style>
 <main id="v-setup" class="wrap hidden">
+  <img class="wlogo" src="logo.png" alt="">
   <h2>Willkommen!</h2>
   <p class="lead">Hier trägst du deine Trainingsstunden ein. Zum Quartalsende schickst du mit einem Tipp deine Abrechnung.</p>
-  <div class="priv"><b>Deine Daten bleiben bei dir</b>Alles wird nur auf diesem Handy gespeichert. Erst wenn du die Abrechnung sendest, geht sie an die Person, die du dabei auswählst.</div>
+  <div class="priv"><b>Deine Daten bleiben bei dir</b>Alles wird nur auf diesem Handy gespeichert. Erst wenn du deine Anmeldung oder Abrechnung sendest, geht sie an die Person, die du dabei auswählst.</div>
   <form id="setupForm">
     <label for="sName">Dein Name (Nachname, Vorname)</label>
     <input id="sName" autocomplete="name" placeholder="z. B. Muster, Anna" required>
     <label for="sAbt">Abteilung</label>
     <input id="sAbt" value="Karate">
-    <div class="row">
-      <div><label for="sOrt">Ort</label><input id="sOrt" value="Koblenz"></div>
-      <div><label for="sSatz">€ pro Stunde</label><input id="sSatz" inputmode="decimal" value="13,00"></div>
-    </div>
+    <label for="sRolle">Ich bin <span class="muted">(Satz pro Stunde)</span></label>
+    <select id="sRolle" required><option value="">Bitte wählen</option><option value="trainer">Übungsleiter/in: 13,00 €</option><option value="assistent">Assistenz-Übungsleiter/in: 6,50 €</option></select>
+    <label for="sOrt">Ort</label>
+    <input id="sOrt" value="Koblenz">
     <p style="margin-top:22px"><button class="big" type="submit">Los geht's</button></p>
   </form>
 </main>
@@ -87,16 +91,15 @@ header p{margin:0;font-size:14px;opacity:.8}
 .qbar{display:flex;align-items:center;gap:8px;margin:16px 0 0}
 .qbar button{flex:none;width:48px;padding:0;font-size:22px}
 .qbar h2{flex:1;text-align:center;font-size:20px}
-.hero{background:var(--sea);margin:12px -16px 0;padding:20px 16px 18px}
-@media(min-width:672px){.hero{margin:12px 0 0;border-radius:18px}}
+.hero{background:var(--hero);color:var(--heroink);margin:12px 0 0;padding:20px 18px 18px;border-radius:20px}
 .hero .tot{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 .hero .tot b{font-size:52px;font-weight:800;line-height:1}
 .hero .tot span{font-size:20px;font-weight:800}
 .hero .eur{font-size:18px;margin:4px 0 14px}
 .bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end;height:110px}
 .bars div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:14px}
-.bars i{display:block;background:var(--ink);border-radius:6px 6px 0 0;min-height:4px;margin-bottom:4px}
-.bars .cur i{background:var(--acc)}
+.bars i{display:block;background:var(--bar);border-radius:6px 6px 0 0;min-height:4px;margin-bottom:4px}
+.bars .cur i{background:var(--cur)}
 .bars small{font-weight:800}
 .nudge{background:var(--warn);border-radius:14px;padding:12px 14px;margin:14px 0;font-size:15px}
 .nudge button{margin-top:8px;width:100%;background:var(--ink);color:var(--bg)}
@@ -121,6 +124,12 @@ header p{margin:0;font-size:14px;opacity:.8}
   </section>
   <div id="nudge"></div>
   <p><button class="big" id="addBtn">+ Training eintragen</button></p>
+  <div class="card hidden" id="anmCard">
+    <b>Melde dich bei der Abteilungsleitung an</b>
+    <p class="muted" style="margin:6px 0 0">Schicke einmal deinen Namen und deine Funktion, zum Beispiel per WhatsApp oder E-Mail.</p>
+    <div class="btns" style="margin-top:12px"><button class="sec" id="anmBtn">Anmeldung senden</button><button class="ghost" id="anmNo">Ausblenden</button></div>
+    <p class="msg" id="anmMsg" role="status"></p>
+  </div>
   <div id="list"></div>
   <div id="installCard"></div>
 </main>
@@ -177,20 +186,23 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
   <div class="card">
     <h3>Meine Angaben</h3>
     <label for="mName">Name (Nachname, Vorname)</label><input id="mName">
+    <label for="mRolle">Ich bin <span class="muted">(Satz pro Stunde)</span></label><select id="mRolle"><option value="trainer">Übungsleiter/in: 13,00 €</option><option value="assistent">Assistenz-Übungsleiter/in: 6,50 €</option></select>
+    <p class="muted">Gilt für alle Quartale, die du noch nicht gesendet hast.</p>
     <label for="mAbt">Abteilung</label><input id="mAbt">
-    <div class="row">
-      <div><label for="mOrt">Ort</label><input id="mOrt"></div>
-      <div><label for="mSatz">€ pro Stunde</label><input id="mSatz" inputmode="decimal"></div>
-    </div>
+    <label for="mOrt">Ort</label><input id="mOrt">
     <p class="muted" id="mSaved" role="status"></p>
+    <div class="stack2"><button class="sec" id="anmBtn2">Anmeldung senden</button></div>
+    <p class="muted" id="anmInfo"></p>
+    <p class="msg" id="anmMsg2" role="status"></p>
   </div>
 
   <div class="card">
     <h3>Datenschutz</h3>
-    <p>Diese App hat keinen Server und kein Benutzerkonto. Deine Einträge und deine Unterschrift liegen nur im Speicher dieses Handys. Es gibt keine Werbung, keine Cookies, keine Statistik und keine Schriften oder Bibliotheken von fremden Anbietern.</p>
-    <p>Daten verlassen das Handy nur, wenn du selbst „Abrechnung senden“ oder „Sicherung speichern“ tippst – und nur an den Empfänger, den du auswählst.</p>
+    <p>Diese App hat keinen Server und kein Benutzerkonto. Deine Einträge und deine Unterschrift liegen nur im Speicher dieses Handys. Es gibt keine Werbung, keine Cookies, keine Statistik und keine Schriften oder Bibliotheken von fremden Anbietern. Die aktuellen Stundensätze liest die App von ihrer eigenen Webseite. Dabei werden keine Angaben von dir übertragen.</p>
+    <p>Daten verlassen das Handy nur, wenn du selbst „Anmeldung senden“, „Abrechnung senden“, „Nur PDF speichern“ oder „Sicherung speichern“ tippst – und nur an den Empfänger, den du auswählst.</p>
     <details><summary>Was wird gespeichert?</summary>
-      <p>Name, Abteilung, Ort, Stundensatz, deine Trainingszeiten (Datum, von–bis, Vertretung für), deine Unterschrift und wann du eine Abrechnung gesendet hast.</p>
+      <p>Name, Abteilung, Ort, deine Funktion (Übungsleiter/in oder Assistenz), deine Trainingszeiten (Datum, von–bis, Vertretung für), deine Unterschrift und wann und mit welchem Stundensatz du eine Abrechnung gesendet hast, dazu das Datum deiner Anmeldung.</p>
+      <p>Die Anmeldung enthält Name, Funktion, Abteilung und Datum. Die Abteilungsleitung kann sie in einer Liste auf ihrem eigenen Gerät speichern.</p>
       <p>Wenn du die App vom Handy löschst oder unten „Alle Daten löschen“ tippst, ist alles weg.</p>
     </details>
   </div>
@@ -209,8 +221,8 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 
   <div class="card">
     <h3>Für die Abteilungsleitung</h3>
-    <p class="muted">Die Abrechnungen aller Trainer zu einer Übersicht zusammenführen.</p>
-    <div class="stack2"><button class="sec" id="toLeitung">Abrechnungen zusammenführen</button></div>
+    <p class="muted">Stundensätze ändern, Anmeldungen ansehen, Abrechnungen zusammenführen.</p>
+    <div class="stack2"><button class="sec" id="toLeitung">Admin-Bereich öffnen</button></div>
   </div>
 
   <div class="card" id="installHelp">
@@ -224,6 +236,11 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 <!-- ============ Leitung ============ -->
 <style>
 #v-leitung h2{font-size:26px;margin:20px 0 4px}
+#v-leitung h3{font-size:19px;margin-bottom:6px}
+#v-leitung details{margin-top:12px}
+#v-leitung ol{padding-left:22px}
+#v-leitung a{color:var(--acc);font-weight:800}
+#v-leitung textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:inherit;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:10px}
 .drop{display:block;text-align:center;border:2px dashed var(--soft);border-radius:14px;padding:22px 12px;margin:14px 0;font-weight:800;cursor:pointer;background:var(--card)}
 .drop input{display:none}
 .lt{width:100%;border-collapse:collapse;font-size:15px}
@@ -233,13 +250,76 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 .lt tfoot td{font-weight:800;border-bottom:0}
 .scroll{overflow-x:auto}
 @media(max-width:600px){.scroll .name{position:sticky;inset-inline-start:0;width:36vw;background:var(--card)}}
+.reg td:last-child{width:1%}
+.reg button{min-height:40px;padding:4px 12px;font-size:14px}
 </style>
 <main id="v-leitung" class="wrap hidden">
   <p><button class="ghost" id="ltBack">‹ Zurück</button></p>
+  <h2>Admin-Bereich</h2>
+  <p class="muted">Für die Abteilungsleitung.</p>
+
+  <form class="card" id="kwForm">
+    <h3 id="kwT">Kennwort</h3>
+    <p class="muted" id="kwP"></p>
+    <label for="kw1">Kennwort</label><input type="password" id="kw1" required>
+    <div id="kwRep"><label for="kw2">Kennwort wiederholen</label><input type="password" id="kw2" autocomplete="new-password"></div>
+    <div class="stack2"><button class="big" type="submit" id="kwGo">Öffnen</button><button class="ghost" type="button" id="kwLost">Kennwort vergessen</button></div>
+    <p class="msg" id="kwMsg" role="status"></p>
+  </form>
+
+  <div class="card hidden" id="adOut">
+    <h3>So kommt die Änderung auf alle Handys</h3>
+    <ol>
+      <li>Den Text kopieren.</li>
+      <li><a id="adLink" target="_blank" rel="noopener noreferrer">Die Datei saetze.json bei GitHub öffnen</a> und anmelden.</li>
+      <li>Den alten Text dort ganz durch den kopierten ersetzen und auf „Commit changes“ tippen.</li>
+    </ol>
+    <textarea id="adText" readonly rows="6" aria-label="Neuer Inhalt für saetze.json"></textarea>
+    <div class="stack2"><button class="sec" id="adCopy">Text kopieren</button></div>
+    <p class="muted">Die Handys übernehmen die Änderung, wenn die App das nächste Mal mit Internet geöffnet wird. Bereits gesendete Abrechnungen ändern sich nicht. Das Kennwort steht nicht lesbar im Text, sondern nur als Prüfwert.</p>
+  </div>
+
+  <div id="adInner" class="hidden">
+
+  <div class="card">
+    <h3>Stundensätze</h3>
+    <table class="lt" id="adList"></table>
+    <details id="adBox"><summary>Stundensätze ändern</summary>
+      <label for="adAb">Gültig ab</label><select id="adAb"></select>
+      <div class="row">
+        <div><label for="adT">Übungsleiter/in (€)</label><input id="adT" inputmode="decimal"></div>
+        <div><label for="adA">Assistenz (€)</label><input id="adA" inputmode="decimal"></div>
+      </div>
+      <div class="stack2"><button class="sec" id="adMake">Änderung vorbereiten</button></div>
+      <p class="msg" id="adMsg" role="status"></p>
+    </details>
+  </div>
+
+  <div class="card">
+    <h3>Kennwort</h3>
+    <p class="muted" id="kwInfo"></p>
+    <div class="stack2">
+      <button class="sec" id="kwShow">Text für alle Handys anzeigen</button>
+      <button class="ghost" id="kwNew">Kennwort ändern</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Wer ist angemeldet?</h3>
+    <div id="regList"></div>
+    <label for="regText">Anmeldung übernehmen</label>
+    <p class="muted" style="margin:0 0 6px">Kopiere die Nachricht, die du bekommen hast, und füge sie hier ein. Mehrere auf einmal gehen auch.</p>
+    <textarea id="regText" rows="3" placeholder="ÜL-Stunden-Anmeldung | …"></textarea>
+    <div class="stack2"><button class="sec" id="regAdd">In die Liste übernehmen</button></div>
+    <p class="msg" id="regMsg" role="status"></p>
+    <p class="muted">Die Liste liegt nur auf diesem Gerät. Sie zeigt, wer sich angemeldet hat, nicht wer die App öffnet.</p>
+  </div>
+
   <h2>Abrechnungen zusammenführen</h2>
-  <p class="muted">Die Trainer schicken dir neben dem PDF eine Datei „…csv“. Wähle hier alle CSV-Dateien aus. Die Übersicht wird nur angezeigt und nirgends gespeichert.</p>
+  <p class="muted">Die Übungsleiterinnen und Übungsleiter schicken dir neben dem PDF eine Datei „…csv“. Wähle hier alle CSV-Dateien aus. Die Übersicht wird nur angezeigt und nirgends gespeichert.</p>
   <label class="drop" for="ltFiles">CSV-Dateien auswählen<input type="file" id="ltFiles" accept=".csv,text/csv" multiple></label>
   <div id="ltOut"></div>
+  </div>
 </main>
 
 <!-- ============ Untere Leiste ============ -->
@@ -247,7 +327,7 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 8px}
 nav button{background:none;border-radius:0;min-height:64px;font-size:15px;color:var(--soft);border-top:3px solid transparent}
-nav button[aria-current=page]{color:var(--ink);border-top-color:var(--acc)}
+nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
 </style>
 <nav id="nav" class="hidden" aria-label="Hauptmenü">
   <div class="wrap">
@@ -265,7 +345,7 @@ nav button[aria-current=page]{color:var(--ink);border-top-color:var(--acc)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chips button{min-height:40px;padding:6px 14px;font-size:15px;background:var(--sea);border-radius:20px}
 .calc{font-size:22px;font-weight:800;margin:14px 0 0}
-.calc.bad{color:var(--acc);font-size:16px}
+.calc.bad{color:var(--red);font-size:16px}
 .hint{font-size:14px;color:var(--brown);margin-top:6px;min-height:1.2em}
 .btns{display:grid;gap:10px;margin-top:20px}
 </style>
