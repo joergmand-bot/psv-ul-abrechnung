@@ -65,6 +65,6 @@ DATENSCHUTZ
   Kennwort vergessen: im Admin-Bereich auf "Kennwort vergessen" tippen und den
   neuen Text bei GitHub einfügen.
 - Die App beginnt mit dem 1. Quartal 2027 (Zeile const START in app.js).
-- Wenn ihr Dateien ändert, in sw.js die Zeile const CACHE = 'ul-stunden-v7'
-  hochzählen (v7, v8 ...), damit die Handys die neue Version laden.
+- Wenn ihr Dateien ändert, in sw.js die Zeile const CACHE = 'ul-stunden-v8'
+  hochzählen (v8, v9 ...), damit die Handys die neue Version laden.
 - Bei Handywechsel: "Profil > Sicherung speichern", auf dem neuen Handy laden.
