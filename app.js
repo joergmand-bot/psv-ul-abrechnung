@@ -17,11 +17,14 @@ function load() {
   return null;
 }
 let S = load() || { profile: null, entries: [], sig: '', sent: {} };
-S.entries ||= []; S.sent ||= {}; S.reg ||= [];
+S.entries ||= []; S.sent ||= {};
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { canStore = false; }
 }
+// Reste des früheren Admin-Bereichs und der Anmeldung vom Gerät entfernen
+if ('reg' in S || 'anm' in S) { delete S.reg; delete S.anm; save(); }
+try { localStorage.removeItem('ul-stunden-admin'); } catch (e) {}
 function askPersist() { try { navigator.storage?.persist?.(); } catch (e) {} }
 
 /* ---------- Hilfen ---------- */
@@ -50,21 +53,15 @@ const rolle = () => ROLLEN[S.profile?.rolle] ? S.profile.rolle : parseSatz(S.pro
 /* ---------- Stundensätze: Datei saetze.json neben der App, gültig je ab Quartal ---------- */
 const SKEY = 'ul-stunden-saetze';
 let SAETZE = [{ ab: '2027-Q1', trainer: 13, assistent: 6.5 }];
-// Kennwort des Admin-Bereichs: nur ein Prüfwert (PBKDF2), nie das Kennwort selbst
-const KKEY = 'ul-stunden-admin';
-let KWALLE = null, KWHIER = null; // aus saetze.json / nur auf diesem Gerät
-const okKw = k => !!k && /^[0-9a-f]{32}$/.test(k.salz) && /^[0-9a-f]{64}$/.test(k.wert) && Number.isInteger(k.runden) && k.runden >= 1e5 && k.runden <= 5e6;
 const okSatz = v => typeof v === 'number' && v > 0 && v <= 100;
 function takeSaetze(d) {
   const l = d?.saetze;
   if (!Array.isArray(l) || !l.length || !l.every(x => /^\d{4}-Q[1-4]$/.test(x?.ab) && okSatz(x.trainer) && okSatz(x.assistent))) return false;
   const neu = l.map(x => ({ ab: x.ab, trainer: x.trainer, assistent: x.assistent })).sort((a, b) => a.ab.localeCompare(b.ab));
-  const kw = okKw(d.kennwort) ? { salz: d.kennwort.salz, runden: d.kennwort.runden, wert: d.kennwort.wert } : null;
-  if (JSON.stringify([neu, kw]) === JSON.stringify([SAETZE, KWALLE])) return false;
-  SAETZE = neu; KWALLE = kw; return true;
+  if (JSON.stringify(neu) === JSON.stringify(SAETZE)) return false;
+  SAETZE = neu; return true;
 }
 try { takeSaetze(JSON.parse(localStorage.getItem(SKEY))); } catch (e) {}
-try { const k = JSON.parse(localStorage.getItem(KKEY)); if (okKw(k)) KWHIER = k; } catch (e) {}
 const satzAt = (Q, r) => (SAETZE.filter(x => x.ab <= qKey(Q)).pop() || SAETZE[0])[r];
 // Gesendete Quartale behalten Satz und Funktion vom Tag des Sendens
 const rolleQ = Q => ROLLEN[S.sent[qKey(Q)]?.rolle] ? S.sent[qKey(Q)].rolle : rolle();
@@ -74,11 +71,10 @@ async function loadSaetze() {
   try {
     const r = await fetch('./saetze.json', { cache: 'no-cache' });
     if (!r.ok || !takeSaetze(await r.json())) return;
-    try { localStorage.setItem(SKEY, JSON.stringify({ saetze: SAETZE, kennwort: KWALLE })); } catch (e) {}
+    try { localStorage.setItem(SKEY, JSON.stringify({ saetze: SAETZE })); } catch (e) {}
     fillRollen();
     if (!$('v-start').classList.contains('hidden')) renderStart();
     if (!$('v-abr').classList.contains('hidden')) renderAbr();
-    if (!$('v-leitung').classList.contains('hidden')) { if (adOffen) { renderSaetze(); renderKw(); } else lockView(); }
   } catch (e) {}
 }
 function fillRollen() {
@@ -112,13 +108,11 @@ const START = { y: 2027, q: 1 };
 const qNum = Q => Q.y * 4 + Q.q;
 const clampQ = Q => qNum(Q) < qNum(START) ? { ...START } : Q;
 let viewQ = clampQ(qOf(today()));
-let adOffen = false; // Admin-Bereich entsperrt, bis man ihn verlässt
-const views = ['setup', 'start', 'abr', 'mehr', 'leitung'];
+const views = ['setup', 'start', 'abr', 'mehr'];
 function show(v) {
-  if (v !== 'leitung') adOffen = false;
   views.forEach(x => $('v-' + x).classList.toggle('hidden', x !== v));
   $('nav').classList.toggle('hidden', v === 'setup');
-  document.querySelectorAll('nav button').forEach(b => (b.dataset.v === v || (v === 'leitung' && b.dataset.v === 'mehr')) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (b4(v)) b4(v)();
   scrollTo(0, 0);
 }
@@ -195,7 +189,6 @@ function renderStart() {
     $('list').querySelectorAll('.weg').forEach(b => b.addEventListener('click', () => loeschen(b.dataset.id)));
   }
   renderInstall();
-  $('anmCard').classList.toggle('hidden', !!S.anm);
 }
 $('qPrev').addEventListener('click', () => { viewQ = clampQ(qShift(viewQ, -1)); renderStart(); });
 $('qNext').addEventListener('click', () => { viewQ = qShift(viewQ, 1); renderStart(); });
@@ -447,10 +440,6 @@ function buildPdf(Q, ort, datum) {
    So genügt eine einzige Datei: WhatsApp übernimmt PDF und CSV zusammen nicht zuverlässig. */
 const PDFMARKE = 'UL-STUNDEN-CSV1:';
 const b64 = s => btoa(Array.from(new TextEncoder().encode(s), c => String.fromCharCode(c)).join(''));
-function csvAusPdf(buf) {
-  const m = new TextDecoder('latin1').decode(buf).match(/UL-STUNDEN-CSV1:([A-Za-z0-9+/=]+):ENDE/);
-  return m ? new TextDecoder().decode(Uint8Array.from(atob(m[1]), c => c.charCodeAt(0))) : null;
-}
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function csvText(Q) {
   const p = S.profile;
@@ -520,8 +509,7 @@ $('pdfBtn').addEventListener('click', async () => {
 function renderMehr() {
   const p = S.profile || {};
   $('mName').value = p.name || ''; $('mAbt').value = p.abt || ''; $('mOrt').value = p.ort || ''; $('mRolle').value = rolle();
-  $('mSaved').textContent = ''; $('anmMsg2').textContent = '';
-  $('anmInfo').textContent = S.anm && S.anm !== 'aus' ? 'Gesendet am ' + fmtDate(S.anm) + '. Wenn sich Name oder Funktion geändert haben, sende sie noch einmal.' : 'Damit weiß die Abteilungsleitung, dass du die App nutzt.';
+  $('mSaved').textContent = '';
 }
 ['mName', 'mRolle', 'mAbt', 'mOrt'].forEach(id => $(id).addEventListener('change', () => {
   S.profile = { name: $('mName').value.trim() || S.profile.name, abt: $('mAbt').value.trim(), ort: $('mOrt').value.trim(), rolle: $('mRolle').value };
@@ -539,19 +527,16 @@ $('bkFile').addEventListener('change', async () => {
     const d = JSON.parse(await f.text());
     if (d.app !== 'ul-stunden' || !Array.isArray(d.entries)) throw 0;
     if (!(await ask('Sicherung laden?', 'Die Einträge auf diesem Handy werden durch die Sicherung ersetzt (' + d.entries.length + ' Einträge).'))) return;
-    S = { profile: d.profile, entries: d.entries, sig: d.sig || '', sent: d.sent || {}, anm: d.anm || '', reg: Array.isArray(d.reg) ? d.reg : S.reg };
+    S = { profile: d.profile, entries: d.entries, sig: d.sig || '', sent: d.sent || {} };
     save(); header(); renderMehr(); $('bkMsg').textContent = 'Sicherung geladen.';
   } catch (e) { $('bkMsg').textContent = 'Das ist keine gültige Sicherungsdatei.'; }
 });
 $('wipeBtn').addEventListener('click', async () => {
-  if (!(await ask('Alle Daten löschen?', 'Alle Einträge, deine Angaben und deine Unterschrift' + (S.reg.length ? ' sowie die Liste der Anmeldungen' : '') + ' werden von diesem Handy gelöscht. Das lässt sich nicht rückgängig machen.'))) return;
-  S = { profile: null, entries: [], sig: '', sent: {}, reg: [] };
-  KWHIER = null; LT = [];
-  try { localStorage.removeItem(KEY); localStorage.removeItem(KKEY); } catch (e) {}
+  if (!(await ask('Alle Daten löschen?', 'Alle Einträge, deine Angaben und deine Unterschrift werden von diesem Handy gelöscht. Das lässt sich nicht rückgängig machen.'))) return;
+  S = { profile: null, entries: [], sig: '', sent: {} };
+  try { localStorage.removeItem(KEY); } catch (e) {}
   header(); show('setup');
 });
-$('toLeitung').addEventListener('click', () => { adOffen = false; lockView(); show('leitung'); });
-$('ltBack').addEventListener('click', () => show('mehr'));
 
 /* ---------- Installation ---------- */
 let installEvt = null;
@@ -572,226 +557,6 @@ function renderInstall() {
       ? 'Öffne diese Seite in Safari. Tippe auf das Teilen-Symbol und dann auf „Zum Home-Bildschirm“. Öffne die App danach vom Startbildschirm und trage erst dort ein.'
       : 'Tippe oben rechts auf ⋮. Steht dort „In Chrome öffnen“, tippe zuerst darauf und dann noch einmal auf ⋮. Wähle nun „App installieren“ oder „Zum Startbildschirm hinzufügen“.<br>Steht dort „In ÜL-Stunden öffnen“ oder „App öffnen“, ist die App schon installiert.';
   }));
-}
-
-/* ---------- Anmeldung bei der Abteilungsleitung (nur auf Knopfdruck, als Textnachricht) ---------- */
-const MARKE = 'ÜL-Stunden-Anmeldung';
-const feld = s => String(s || '').replace(/[|\r\n]+/g, ' ').trim();
-async function sendAnm(msgEl) {
-  const p = S.profile, text = [MARKE, feld(p.name), ROLLEN[rolle()], feld(p.abt) || '-', fmtDate(today())].join(' | ');
-  msgEl.textContent = '';
-  try {
-    if (navigator.share && !inClaude) await navigator.share({ text });
-    else { await navigator.clipboard.writeText(text); msgEl.textContent = 'Text kopiert. Füge ihn in eine Nachricht an die Abteilungsleitung ein.'; }
-  } catch (e) {
-    msgEl.textContent = e?.name === 'AbortError' ? 'Senden abgebrochen.' : 'Bitte diesen Text an die Abteilungsleitung schicken: ' + text;
-    return;
-  }
-  S.anm = today(); save();
-  msgEl.textContent ||= 'Fertig. Danke!';
-}
-$('anmBtn').addEventListener('click', () => sendAnm($('anmMsg')));
-$('anmBtn2').addEventListener('click', () => sendAnm($('anmMsg2')));
-$('anmNo').addEventListener('click', () => { S.anm = 'aus'; save(); $('anmCard').classList.add('hidden'); });
-
-/* ---------- Leitung: Liste der Anmeldungen (nur auf diesem Gerät) ---------- */
-function renderReg() {
-  const l = [...S.reg].sort((a, b) => a.name.localeCompare(b.name, 'de')), n = r => l.filter(x => x.rolle === r).length;
-  $('regList').innerHTML = !l.length ? '<p class="muted">Noch niemand in der Liste.</p>' :
-    `<p><b>${l.length} angemeldet</b> (${n('trainer')} Übungsleiter/innen, ${n('assistent')} Assistenz)</p><table class="lt reg"><thead><tr><th>Name</th><th>Seit</th><th></th></tr></thead><tbody>` +
-    l.map((x, i) => `<tr><td><b>${esc(x.name)}</b><br><span class="muted">${ROLLEN[x.rolle]}${x.abt ? ' · ' + esc(x.abt) : ''}</span></td><td>${esc(fmtDate(x.date))}</td><td><button class="ghost" data-i="${i}" aria-label="${esc(x.name)} entfernen">Entfernen</button></td></tr>`).join('') + '</tbody></table>';
-  $('regList').querySelectorAll('button').forEach(b => b.addEventListener('click', async () => {
-    const x = l[+b.dataset.i];
-    if (!(await ask('Aus der Liste entfernen?', x.name + ' wird nur aus dieser Liste entfernt.'))) return;
-    S.reg = S.reg.filter(r => r !== x); save(); renderReg();
-  }));
-}
-$('regAdd').addEventListener('click', () => {
-  const re = /ÜL-Stunden-Anmeldung\s*\|([^|\n]+)\|\s*(Übungsleiter\/in|Assistenz-Übungsleiter\/in)\s*\|([^|\n]*)\|\s*(\d{2})\.(\d{2})\.(\d{4})/g;
-  let n = 0;
-  for (const m of $('regText').value.normalize('NFC').matchAll(re)) {
-    const name = m[1].trim(), abt = m[3].trim(); if (!name) continue;
-    const rec = { name, rolle: m[2] === ROLLEN.trainer ? 'trainer' : 'assistent', abt: abt === '-' ? '' : abt, date: m[6] + '-' + m[5] + '-' + m[4] };
-    // gleiche Person: neue Angaben übernehmen, erstes Datum behalten
-    const old = S.reg.find(x => x.name.toLowerCase() === name.toLowerCase());
-    if (old) { if (old.date < rec.date) rec.date = old.date; Object.assign(old, rec); } else S.reg.push(rec);
-    n++;
-  }
-  if (!n) { $('regMsg').textContent = 'Keine Anmeldung gefunden. Bitte die ganze Nachricht einfügen.'; return; }
-  save(); askPersist(); $('regText').value = ''; renderReg();
-  $('regMsg').textContent = n === 1 ? '1 Anmeldung übernommen.' : n + ' Anmeldungen übernommen.';
-});
-
-/* ---------- Leitung: Kennwort ----------
-   Hält andere davon ab, den Bereich einfach zu öffnen. Die Sätze schützt der GitHub-Zugang. */
-const hex = b => [...new Uint8Array(b)].map(x => pad(x.toString(16))).join('');
-async function kwWert(kw, salz, runden) {
-  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(kw.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
-  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new Uint8Array(salz.match(/../g).map(x => parseInt(x, 16))), iterations: runden }, k, 256));
-}
-let kwSetzen = false, kwLost = false;
-function lockView(aendern = false, lost = false) {
-  kwLost = lost; $('kwLost').classList.toggle('hidden', aendern || !(KWALLE || KWHIER)); $('adOut').classList.add('hidden');
-  kwSetzen = aendern || !(KWALLE || KWHIER);
-  $('adInner').classList.add('hidden'); $('kwForm').classList.remove('hidden');
-  $('kwRep').classList.toggle('hidden', !kwSetzen); $('kw2').required = kwSetzen;
-  $('kw1').value = $('kw2').value = ''; $('kw1').autocomplete = kwSetzen ? 'new-password' : 'current-password';
-  $('kwT').textContent = aendern ? 'Neues Kennwort' : kwSetzen ? 'Kennwort festlegen' : 'Kennwort eingeben';
-  $('kwP').textContent = (lost ? 'Du brauchst dafür den GitHub-Zugang. ' : '') + (kwSetzen ? 'Mindestens 10 Zeichen. Nimm ein Kennwort, das du nirgends sonst benutzt.' : 'Der Bereich ist nur für die Abteilungsleitung.');
-  $('kwGo').textContent = kwSetzen ? 'Kennwort speichern' : 'Öffnen'; $('kwMsg').textContent = '';
-}
-function openAdmin() {
-  adOffen = true; $('kw1').value = $('kw2').value = '';
-  $('kwForm').classList.add('hidden'); $('adInner').classList.remove('hidden');
-  renderSaetze(); renderKw(); renderReg(); $('regMsg').textContent = '';
-}
-function renderKw() {
-  if (kwNeu && KWALLE?.wert === kwNeu.wert) kwNeu = null;
-  const offen = kwNeu || !KWALLE;
-  $('kwInfo').textContent = kwNeu && KWALLE ? 'Das neue Kennwort gilt erst, wenn der Text bei GitHub eingefügt ist. Bis dahin gilt das alte.' : KWALLE ? 'Das Kennwort gilt auf allen Handys.' : 'Das Kennwort gilt bisher nur auf diesem Gerät. Damit es überall gilt, muss der Text einmal bei GitHub eingefügt werden.';
-  $('kwShow').classList.toggle('hidden', !offen);
-}
-$('kwForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const kw = $('kw1').value, msg = $('kwMsg');
-  if (kwSetzen && kw.length < 10) { msg.textContent = 'Bitte mindestens 10 Zeichen verwenden.'; return; }
-  if (kwSetzen && kw !== $('kw2').value) { msg.textContent = 'Die beiden Eingaben sind verschieden.'; return; }
-  msg.textContent = 'Einen Moment …'; $('kwGo').disabled = true;
-  try {
-    if (kwSetzen) {
-      const salz = hex(crypto.getRandomValues(new Uint8Array(16))), runden = 600000;
-      const neu = { salz, runden, wert: await kwWert(kw, salz, runden) };
-      if (kwLost) {
-        kwNeu = neu; pend = null; $('kw1').value = $('kw2').value = '';
-        msg.textContent = 'Das neue Kennwort gilt, sobald der Text unten bei GitHub eingefügt ist.'; $('kwGo').disabled = false; showText(); return;
-      }
-      if (KWALLE) kwNeu = neu;
-      else { KWHIER = neu; try { localStorage.setItem(KKEY, JSON.stringify(neu)); } catch (x) {} }
-      if (!$('v-leitung').classList.contains('hidden')) { openAdmin(); showText(); }
-    } else {
-      const k = KWALLE || KWHIER;
-      if (await kwWert(kw, k.salz, k.runden) !== k.wert) { msg.textContent = 'Das Kennwort stimmt nicht.'; $('kw1').value = ''; $('kw1').focus(); }
-      else if (!$('v-leitung').classList.contains('hidden')) openAdmin();
-    }
-  } catch (x) { msg.textContent = 'Die Kennwortprüfung geht in diesem Browser nicht.'; }
-  $('kwGo').disabled = false;
-});
-$('kwLost').addEventListener('click', () => lockView(true, true));
-$('kwShow').addEventListener('click', () => showText());
-$('kwNew').addEventListener('click', () => { lockView(true); scrollTo(0, 0); });
-
-/* ---------- Leitung: Stundensätze ---------- */
-const parseQ = k => ({ y: +k.slice(0, 4), q: +k.slice(6) });
-function renderSaetze() {
-  $('adList').innerHTML = '<thead><tr><th>Gültig ab</th><th>Übungsleiter/in</th><th>Assistenz</th></tr></thead><tbody>' +
-    SAETZE.map(x => `<tr><td>${esc(qName(parseQ(x.ab)))}</td><td>${fmtEur(x.trainer)}</td><td>${fmtEur(x.assistent)}</td></tr>`).join('') + '</tbody>';
-  const Q = clampQ(qOf(today()));
-  $('adAb').innerHTML = [0, 1, 2, 3, 4].map(i => qShift(Q, i)).map(x => `<option value="${qKey(x)}">${esc(qName(x))}</option>`).join('');
-  fillSaetze();
-}
-function fillSaetze() {
-  const Q = parseQ($('adAb').value), f = v => v.toLocaleString('de-DE', { minimumFractionDigits: 2 });
-  $('adT').value = f(satzAt(Q, 'trainer')); $('adA').value = f(satzAt(Q, 'assistent'));
-  pend = null; $('adOut').classList.add('hidden'); $('adMsg').textContent = '';
-}
-$('adAb').addEventListener('change', fillSaetze);
-['adT', 'adA'].forEach(i => $(i).addEventListener('input', () => $('adOut').classList.add('hidden')));
-$('adMake').addEventListener('click', () => {
-  const ab = $('adAb').value, trainer = parseSatz($('adT').value), assistent = parseSatz($('adA').value);
-  if (!okSatz(trainer) || !okSatz(assistent)) { $('adMsg').textContent = 'Bitte für beide einen Betrag zwischen 0,01 € und 100 € eintragen.'; return; }
-  const l = SAETZE.filter(x => x.ab !== ab).concat({ ab, trainer, assistent }).sort((a, b) => a.ab.localeCompare(b.ab));
-  pend = l; showText();
-  $('adMsg').textContent = 'Noch nicht aktiv. Bitte die drei Schritte oben ausführen.';
-});
-let pend = null, kwNeu = null; // vorbereitete Sätze / vorbereitetes Kennwort
-function showText() {
-  const kw = kwNeu || KWALLE || KWHIER;
-  $('adText').value = '{ "saetze": [\n' + (pend || SAETZE).map(x => '  ' + JSON.stringify(x)).join(',\n') + '\n]' + (kw ? ',\n"kennwort": ' + JSON.stringify(kw) : '') + ' }\n';
-  // Bei GitHub Pages ergibt sich die Bearbeiten-Seite aus der Adresse der App
-  const gh = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/), repo = location.pathname.split('/')[1];
-  if (gh && repo) $('adLink').href = 'https://github.com/' + gh[1] + '/' + repo + '/edit/main/saetze.json';
-  $('adCopy').textContent = 'Text kopieren';
-  $('adOut').classList.remove('hidden');
-  $('adOut').scrollIntoView({ block: 'start' });
-}
-$('adCopy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('adText').value); $('adCopy').textContent = 'Kopiert ✓'; setTimeout(() => { $('adCopy').textContent = 'Text kopieren'; }, 2500); }
-  catch (e) { $('adText').focus(); $('adText').select(); $('adCopy').textContent = 'Text ist markiert, bitte kopieren'; }
-});
-
-/* ---------- Leitung: CSV zusammenführen ---------- */
-let LT = []; // {name, abt, y, q, date(iso), min, vert, satz}
-function parseCsv(text) {
-  text = text.replace(/^\uFEFF/, '');
-  const rows = []; let row = [], cell = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
-    else if (c === '"') q = true;
-    else if (c === ';') { row.push(cell); cell = ''; }
-    else if (c === '\n') { row.push(cell.replace(/\r$/, '')); rows.push(row); row = []; cell = ''; }
-    else cell += c;
-  }
-  if (cell || row.length) { row.push(cell.replace(/\r$/, '')); rows.push(row); }
-  return rows.filter(r => r.some(x => x.trim()));
-}
-const unq = s => String(s).replace(/^'/, '');
-$('ltFiles').addEventListener('change', async () => {
-  const files = [...$('ltFiles').files]; $('ltFiles').value = '';
-  let bad = [];
-  for (const f of files) {
-    try {
-      const buf = await f.arrayBuffer(), istPdf = new TextDecoder('latin1').decode(buf.slice(0, 5)) === '%PDF-';
-      const rows = parseCsv(istPdf ? csvAusPdf(buf) : new TextDecoder().decode(buf)), h = rows.shift() || [];
-      if (h[0] !== 'Name' || h[4] !== 'Datum') throw 0;
-      const recs = rows.map(r => {
-        const [dd, mo, yy] = r[4].split('.'), [a, b] = [toMin(r[5]), toMin(r[6])];
-        return { name: unq(r[0]), abt: unq(r[1]), y: +r[2], q: +r[3], date: yy + '-' + mo + '-' + dd, min: b - a, vert: unq(r[8] || ''), satz: parseSatz(r[9]) };
-      }).filter(r => r.min > 0 && r.y);
-      if (!recs.length) throw 0;
-      // gleiche Person + gleiches Quartal ersetzen (z. B. korrigierte Abrechnung)
-      const keys = new Set(recs.map(r => r.name + '|' + r.y + '|' + r.q));
-      LT = LT.filter(r => !keys.has(r.name + '|' + r.y + '|' + r.q)).concat(recs);
-    } catch (e) { bad.push(f.name); }
-  }
-  renderLeitung(bad);
-});
-function renderLeitung(bad = []) {
-  const out = $('ltOut');
-  if (!LT.length) { out.innerHTML = bad.length ? `<p class="msg">Nicht lesbar: ${esc(bad.join(', '))}</p>` : ''; return; }
-  const qs = [...new Set(LT.map(r => r.y + '-' + r.q))].sort();
-  const sel = $('ltQ')?.value && qs.includes($('ltQ').value) ? $('ltQ').value : qs[qs.length - 1];
-  const [y, q] = sel.split('-').map(Number), Q = { y, q }, ms = qMonths(Q);
-  const rows = LT.filter(r => r.y === y && r.q === q);
-  const byName = {};
-  rows.forEach(r => { const o = byName[r.name] ||= { m: [0, 0, 0], satz: r.satz, n: 0 }; o.m[ms.indexOf(parseIso(r.date).getMonth())] += r.min; o.n++; });
-  const names = Object.keys(byName).sort((a, b) => a.localeCompare(b, 'de'));
-  let tm = [0, 0, 0], te = 0;
-  const body = names.map(n => {
-    const o = byName[n], s = o.m[0] + o.m[1] + o.m[2], eur = s / 60 * o.satz; o.m.forEach((v, i) => tm[i] += v); te += eur;
-    return `<tr><td class="name">${esc(n)}</td>${o.m.map(v => `<td>${fmtH(v)}</td>`).join('')}<td><b>${fmtH(s)}</b></td><td>${fmtEur(eur)}</td></tr>`;
-  }).join('');
-  out.innerHTML = `
-    <label for="ltQ">Quartal</label>
-    <select id="ltQ">${qs.map(k => { const [a, b] = k.split('-'); return `<option value="${k}" ${k === sel ? 'selected' : ''}>${b}. Quartal ${a}</option>`; }).join('')}</select>
-    <div class="card scroll" style="padding:8px 10px"><table class="lt">
-      <thead><tr><th class="name">Name</th>${ms.map(m => `<th>${MONATE[m].slice(0, 3)}</th>`).join('')}<th>Std</th><th>Betrag</th></tr></thead>
-      <tbody>${body}</tbody>
-      <tfoot><tr><td class="name">Gesamt (${names.length})</td>${tm.map(v => `<td>${fmtH(v)}</td>`).join('')}<td>${fmtH(tm[0] + tm[1] + tm[2])}</td><td>${fmtEur(te)}</td></tr></tfoot>
-    </table></div>
-    ${bad.length ? `<p class="msg">Nicht lesbar: ${esc(bad.join(', '))}</p>` : ''}
-    <div class="stack2"><button class="sec" id="ltCsv">Übersicht als Tabelle speichern (Excel)</button><button class="ghost" id="ltClear">Liste leeren</button></div>
-    <p class="msg" id="ltMsg" role="status"></p>`;
-  $('ltQ').addEventListener('change', () => renderLeitung());
-  $('ltClear').addEventListener('click', () => { LT = []; renderLeitung(); });
-  $('ltCsv').addEventListener('click', async () => {
-    const r = [['Name', ...ms.map(m => MONATE[m] + ' (Std)'), 'Summe (Std)', 'Stundensatz', 'Betrag']];
-    names.forEach(n => { const o = byName[n], s = o.m[0] + o.m[1] + o.m[2]; r.push([n, ...o.m.map(fmtH), fmtH(s), o.satz.toLocaleString('de-DE', { minimumFractionDigits: 2 }), (s / 60 * o.satz).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })]); });
-    r.push(['Gesamt', ...tm.map(fmtH), fmtH(tm[0] + tm[1] + tm[2]), '', te.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })]);
-    const f = new File(['\uFEFF' + r.map(x => x.map(csvCell).join(';')).join('\r\n')], 'Uebersicht_' + y + '-Q' + q + '.csv', { type: 'text/csv' });
-    $('ltMsg').textContent = '';
-    await deliver([f], $('ltMsg'));
-  });
 }
 
 $('neuLaden')?.addEventListener('click', () => location.reload());
