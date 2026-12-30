@@ -552,14 +552,21 @@ $('ltBack').addEventListener('click', () => show('mehr'));
 let installEvt = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
+addEventListener('appinstalled', () => { installEvt = null; $('installCard').innerHTML = $('instProfil').innerHTML = '<div class="sent">Die App ist installiert. Öffne sie ab jetzt vom Startbildschirm.</div>'; });
 function renderInstall() {
-  const el = $('installCard');
-  if (inClaude || standalone()) { el.innerHTML = ''; return; }
+  const orte = [$('installCard'), $('instProfil')];
+  orte.forEach(el => { el.innerHTML = ''; });
+  if (inClaude || standalone()) return;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  el.innerHTML = `<div class="card"><b>Tipp: Als App auf den Startbildschirm legen</b>
-    <p class="muted" style="margin:6px 0 0">${ios ? 'In Safari unten auf das Teilen-Symbol tippen → „Zum Home-Bildschirm“. Danach die App vom Startbildschirm öffnen und dort eintragen.' : 'Im Browser-Menü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.'}</p>
-    ${installEvt ? '<p><button class="sec" id="instBtn" style="width:100%">App installieren</button></p>' : ''}</div>`;
-  $('instBtn')?.addEventListener('click', async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderInstall(); });
+  const knopf = '<p style="margin:10px 0 0"><button type="button" class="sec" style="width:100%">App installieren</button></p><p class="hint" role="status"></p>';
+  orte[0].innerHTML = '<div class="card"><b>Als App auf den Startbildschirm legen</b>' + knopf + '</div>';
+  orte[1].innerHTML = knopf;
+  orte.forEach(el => el.querySelector('button').addEventListener('click', async () => {
+    if (installEvt) { const e = installEvt; installEvt = null; e.prompt(); await e.userChoice; return; }
+    el.querySelector('.hint').innerHTML = ios
+      ? 'Öffne diese Seite in Safari. Tippe auf das Teilen-Symbol und dann auf „Zum Home-Bildschirm“. Öffne die App danach vom Startbildschirm und trage erst dort ein.'
+      : 'Tippe oben rechts auf ⋮. Steht dort „In Chrome öffnen“, tippe zuerst darauf und dann noch einmal auf ⋮. Wähle nun „App installieren“ oder „Zum Startbildschirm hinzufügen“.<br>Steht dort „In ÜL-Stunden öffnen“ oder „App öffnen“, ist die App schon installiert.';
+  }));
 }
 
 /* ---------- Anmeldung bei der Abteilungsleitung (nur auf Knopfdruck, als Textnachricht) ---------- */
