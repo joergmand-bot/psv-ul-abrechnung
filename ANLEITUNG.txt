@@ -45,28 +45,24 @@ DATENSCHUTZ
   Dienste (Google Fonts, CDNs) geladen.
 - Der Webhoster (GitHub) sieht nur, dass die Seite aufgerufen wird, und
   speichert dabei die IP-Adresse des Besuchers. Eingaben sieht er nicht.
-- Die Abteilungsleitung führt die PDF-Dateien unter "Profil >
-  Admin-Bereich öffnen" zusammen. Die Übersicht wird nur angezeigt, nicht
-  gespeichert.
-- Übungsleiterinnen und Übungsleiter können eine Anmeldung (Name, Funktion, Abteilung, Datum) als Nachricht
-  schicken. Die Liste der Anmeldungen liegt nur auf dem Gerät der Leitung.
 
 ÄNDERUNGEN
 - Übungsleiter/in (13,00 Euro) oder Assistenz-Übungsleiter/in (6,50 Euro)
   wählt jede Person beim ersten Start.
   Funktion, Ort und Abteilung lassen sich unter "Profil" anpassen.
   Voreinstellung: Koblenz, Karate.
-- Stundensätze ändern: "Profil > Admin-Bereich öffnen > Stundensätze ändern".
-  Die App bereitet den Text für die Datei saetze.json vor. Er muss bei GitHub
-  eingefügt werden. Erst dann gilt er für alle Handys.
-- Der Admin-Bereich ist mit einem Kennwort geschützt. Es wird beim ersten Öffnen
-  festgelegt und gilt überall, sobald der Text bei GitHub eingefügt ist. In der
-  Datei saetze.json steht nur ein Prüfwert, nicht das Kennwort.
-  Kennwort vergessen: im Admin-Bereich auf "Kennwort vergessen" tippen und den
-  neuen Text bei GitHub einfügen.
+- Stundensätze ändern: bei GitHub die Datei saetze.json öffnen, die Beträge
+  ändern und speichern ("Commit changes"). Neue Sätze ab einem Quartal als
+  weitere Zeile ergänzen, zum Beispiel:
+  { "saetze": [
+    {"ab":"2027-Q1","trainer":13,"assistent":6.5},
+    {"ab":"2027-Q3","trainer":14,"assistent":7}
+  ] }
+  "trainer" steht für Übungsleiter/in. Die Handys übernehmen die Änderung beim
+  nächsten Öffnen mit Internet. Gesendete Abrechnungen bleiben unverändert.
 - Die App beginnt mit dem 1. Quartal 2027 (Zeile const START in app.js).
-- Jedes Update bekommt eine neue Nummer (Version 4, 5 ...). Sie steht an drei
-  Stellen: in sw.js in der Zeile const CACHE = 'ul-stunden-version-3' (damit die
+- Jedes Update bekommt eine neue Nummer (Version 5, 6 ...). Sie steht an drei
+  Stellen: in sw.js in der Zeile const CACHE = 'ul-stunden-version-4' (damit die
   Handys die neue Version laden), in index.html bei id="version" (sichtbar
   unter "Profil" ganz unten) und in der Liste VERSIONEN am Ende dieser Datei.
 - Bei Handywechsel: "Profil > Sicherung speichern", auf dem neuen Handy laden.
@@ -77,3 +73,4 @@ VERSIONEN
 - Version 2 (30.12.2026): Versionsnummer unter "Profil" sichtbar.
 - Version 3 (30.12.2026): Neue Versionen kommen sofort an, dazu der Knopf "Nach
   neuer Version suchen" unter "Profil".
+- Version 4 (30.12.2026): Admin-Bereich und "Anmeldung senden" entfernt.
