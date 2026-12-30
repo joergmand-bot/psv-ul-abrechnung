@@ -159,7 +159,8 @@ function renderStart() {
   $('hEur').textContent = '= ' + fmtEur(tot / 60 * satzQ(viewQ));
   const curM = new Date().getMonth(), curQ = qKey(qOf(today())) === qKey(viewQ);
   $('hBars').innerHTML = qMonths(viewQ).map((m, i) =>
-    `<div class="${curQ && m === curM ? 'cur' : ''}"><small>${fmtH(mm[i])} Std</small><i style="height:${Math.round(mm[i] / max * 70)}%"></i>${MONATE[m]}</div>`).join('');
+    `<button type="button" data-m="${m}" aria-label="${MONATE[m]}: ${fmtH(mm[i])} Stunden. Training eintragen" class="${curQ && m === curM ? 'cur' : ''}"><small>${fmtH(mm[i])} Std</small><i style="height:${Math.round(mm[i] / max * 70)}%"></i>${MONATE[m]}</button>`).join('');
+  $('hBars').querySelectorAll('button').forEach(b => b.addEventListener('click', () => openSheet(null, +b.dataset.m)));
 
   // Erinnerung ans Senden
   const prev = qShift(qOf(today()), -1), last = qOf(today());
@@ -206,13 +207,31 @@ function recentSlots() {
   });
   return out;
 }
-function openSheet(id) {
+// Tage eines Monats zum Antippen (wenn man über die Monatsübersicht kommt)
+let tageAn = false, tageM = null;
+function renderTage() {
+  $('eTage').classList.toggle('hidden', !tageAn);
+  if (!tageAn) return;
+  const dv = $('eDate').value;
+  if (dv) tageM = dv.slice(0, 7);
+  const [y, m] = tageM.split('-').map(Number), n = new Date(y, m, 0).getDate(), leer = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  let html = `<b>${dv ? MONATE[m - 1] + ' ' + y : 'An welchem Tag im ' + MONATE[m - 1] + '?'}</b>` + [1, 2, 3, 4, 5, 6, 0].map(i => `<small>${WT[i]}</small>`).join('') + '<span></span>'.repeat(leer);
+  for (let t = 1; t <= n; t++) {
+    const iso = tageM + '-' + pad(t), hat = S.entries.some(x => x.date === iso);
+    html += `<button type="button" data-d="${iso}" class="${hat ? 'hat' : ''}" aria-pressed="${iso === dv}" aria-label="${t}. ${MONATE[m - 1]}${hat ? ', schon eingetragen' : ''}">${t}</button>`;
+  }
+  $('eTage').innerHTML = html;
+}
+$('eTage').addEventListener('click', e => { const d = e.target.dataset.d; if (d) { $('eDate').value = d; calc(); $('eTage').querySelector(`[data-d="${d}"]`).focus(); } });
+function openSheet(id, monat) {
   editId = id;
+  tageAn = monat !== undefined;
   const e = id ? S.entries.find(x => x.id === id) : null;
   const slots = recentSlots();
   $('eTitle').textContent = e ? 'Eintrag ändern' : 'Training eintragen';
   let d = today();
   if (!e && !inQ({ date: d }, viewQ)) d = isoOf(new Date(viewQ.y, (viewQ.q - 1) * 3, 1));
+  if (tageAn) { tageM = viewQ.y + '-' + pad(monat + 1); if (d.slice(0, 7) !== tageM) d = ''; }
   $('eDate').min = START.y + '-01-01';
   $('eDate').value = e ? e.date : d;
   $('eVon').value = e ? e.von : (slots[0]?.[0] || '18:00');
@@ -224,13 +243,14 @@ function openSheet(id) {
   const names = [...new Set(S.entries.map(x => x.vert).filter(Boolean))];
   $('vertList').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
   calc();
-  $('sheet').classList.remove('hidden');
+  $('sheet').classList.remove('hidden'); $('eForm').scrollTop = 0;
   document.body.style.overflow = 'hidden';
 }
 function closeSheet() { $('sheet').classList.add('hidden'); document.body.style.overflow = ''; }
 function calc() {
   const a = toMin($('eVon').value), b = toMin($('eBis').value), el = $('eCalc');
   const dv = $('eDate').value;
+  renderTage();
   let hint = dv ? holi(dv) : '';
   if (dv) {
     const dup = S.entries.filter(x => x.date === dv && x.id !== editId);
@@ -294,7 +314,7 @@ function renderAbr() {
   }
   $('aOrt').value ||= S.profile?.ort || '';
   $('aDat').value ||= today();
-  $('aMsg').textContent = '';
+  $('aMsg').textContent = ''; fehlt('aOkF', ''); fehlt('sigF', '');
   sizeSig();
 }
 $('aPrev').addEventListener('click', () => { viewQ = clampQ(qShift(viewQ, -1)); renderAbr(); });
@@ -320,7 +340,7 @@ function sizeSig() {
 const pt = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 cv.addEventListener('pointerdown', e => { drawing = true; cv.setPointerCapture(e.pointerId); const [x, y] = pt(e); cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + .1, y + .1); cx.stroke(); });
 cv.addEventListener('pointermove', e => { if (!drawing) return; const [x, y] = pt(e); cx.lineTo(x, y); cx.stroke(); });
-const endDraw = () => { if (!drawing) return; drawing = false; dirty = true; S.sig = cv.toDataURL('image/png'); save(); $('sigHint').textContent = 'Unterschrift gespeichert'; };
+const endDraw = () => { if (!drawing) return; drawing = false; dirty = true; S.sig = cv.toDataURL('image/png'); save(); $('sigHint').textContent = 'Unterschrift gespeichert'; fehlt('sigF', ''); };
 cv.addEventListener('pointerup', endDraw); cv.addEventListener('pointercancel', endDraw);
 $('sigClear').addEventListener('click', () => { S.sig = ''; save(); sizeSig(); });
 addEventListener('resize', () => { if (!$('v-abr').classList.contains('hidden')) sizeSig(); });
@@ -459,11 +479,17 @@ async function deliver(files, msgEl) {
   return true;
 }
 
+function fehlt(id, text) {
+  const el = $(id); el.textContent = text; el.classList.toggle('hidden', !text);
+  if (text) el.scrollIntoView({ block: 'center' });
+}
+$('aOk').addEventListener('change', () => fehlt('aOkF', ''));
 function checkReady(needOk) {
   const msg = $('aMsg');
+  msg.textContent = ''; fehlt('aOkF', ''); fehlt('sigF', '');
   if (!quarterEntries(viewQ).length) { msg.textContent = 'In diesem Quartal ist noch nichts eingetragen.'; return false; }
-  if (needOk && !$('aOk').checked) { msg.textContent = 'Bitte bestätige oben, dass du die Stunden persönlich geleistet hast.'; $('aOk').focus(); return false; }
-  if (needOk && !S.sig) { msg.textContent = 'Bitte unterschreibe im Feld oben.'; cv.focus(); return false; }
+  if (needOk && !$('aOk').checked) { $('aOk').focus({ preventScroll: true }); fehlt('aOkF', 'Noch nicht gesendet: Bitte setze hier den Haken und tippe dann noch einmal auf „Abrechnung senden“.'); return false; }
+  if (needOk && !S.sig) { cv.focus({ preventScroll: true }); fehlt('sigF', 'Noch nicht gesendet: Bitte unterschreibe hier mit dem Finger und tippe dann noch einmal auf „Abrechnung senden“.'); return false; }
   if (!window.jspdf) { msg.textContent = 'PDF-Baustein fehlt. Bitte App einmal mit Internet öffnen.'; return false; }
   return true;
 }
@@ -485,7 +511,7 @@ $('pdfBtn').addEventListener('click', async () => {
   await deliver([pdf], $('aMsg'));
 });
 
-/* ---------- Mehr ---------- */
+/* ---------- Profil ---------- */
 function renderMehr() {
   const p = S.profile || {};
   $('mName').value = p.name || ''; $('mAbt').value = p.abt || ''; $('mOrt').value = p.ort || ''; $('mRolle').value = rolle();
