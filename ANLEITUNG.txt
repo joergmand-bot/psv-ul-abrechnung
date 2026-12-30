@@ -45,7 +45,7 @@ DATENSCHUTZ
   Dienste (Google Fonts, CDNs) geladen.
 - Der Webhoster (GitHub) sieht nur, dass die Seite aufgerufen wird, und
   speichert dabei die IP-Adresse des Besuchers. Eingaben sieht er nicht.
-- Die Abteilungsleitung führt die PDF-Dateien unter "Mehr >
+- Die Abteilungsleitung führt die PDF-Dateien unter "Profil >
   Admin-Bereich öffnen" zusammen. Die Übersicht wird nur angezeigt, nicht
   gespeichert.
 - Übungsleiterinnen und Übungsleiter können eine Anmeldung (Name, Funktion, Abteilung, Datum) als Nachricht
@@ -54,9 +54,9 @@ DATENSCHUTZ
 ÄNDERUNGEN
 - Übungsleiter/in (13,00 Euro) oder Assistenz-Übungsleiter/in (6,50 Euro)
   wählt jede Person beim ersten Start.
-  Funktion, Ort und Abteilung lassen sich unter "Mehr" anpassen.
+  Funktion, Ort und Abteilung lassen sich unter "Profil" anpassen.
   Voreinstellung: Koblenz, Karate.
-- Stundensätze ändern: "Mehr > Admin-Bereich öffnen > Stundensätze ändern".
+- Stundensätze ändern: "Profil > Admin-Bereich öffnen > Stundensätze ändern".
   Die App bereitet den Text für die Datei saetze.json vor. Er muss bei GitHub
   eingefügt werden. Erst dann gilt er für alle Handys.
 - Der Admin-Bereich ist mit einem Kennwort geschützt. Es wird beim ersten Öffnen
@@ -65,6 +65,6 @@ DATENSCHUTZ
   Kennwort vergessen: im Admin-Bereich auf "Kennwort vergessen" tippen und den
   neuen Text bei GitHub einfügen.
 - Die App beginnt mit dem 1. Quartal 2027 (Zeile const START in app.js).
-- Wenn ihr Dateien ändert, in sw.js die Zeile const CACHE = 'ul-stunden-v4'
-  hochzählen (v4, v5 ...), damit die Handys die neue Version laden.
-- Bei Handywechsel: "Mehr > Sicherung speichern", auf dem neuen Handy laden.
+- Wenn ihr Dateien ändert, in sw.js die Zeile const CACHE = 'ul-stunden-v6'
+  hochzählen (v6, v7 ...), damit die Handys die neue Version laden.
+- Bei Handywechsel: "Profil > Sicherung speichern", auf dem neuen Handy laden.
