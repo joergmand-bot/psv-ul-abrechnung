@@ -97,10 +97,11 @@ header p{margin:0;font-size:14px;opacity:.8}
 .hero .tot span{font-size:20px;font-weight:800}
 .hero .eur{font-size:18px;margin:4px 0 14px}
 .bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end;height:110px}
-.bars div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:14px}
+.bars button{background:none;color:inherit;font-weight:400;line-height:1.5;padding:0;min-height:0;border-radius:6px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:14px}
 .bars i{display:block;background:var(--bar);border-radius:6px 6px 0 0;min-height:4px;margin-bottom:4px}
 .bars .cur i{background:var(--cur)}
 .bars small{font-weight:800}
+.hero .tipp{font-size:14px;margin:10px 0 0;text-align:center}
 .nudge{background:var(--warn);border-radius:14px;padding:12px 14px;margin:14px 0;font-size:15px}
 .nudge button{margin-top:8px;width:100%;background:var(--ink);color:var(--bg)}
 .month h3{font-size:17px;margin:22px 0 6px;color:var(--brown)}
@@ -121,6 +122,7 @@ header p{margin:0;font-size:14px;opacity:.8}
     <div class="tot"><b id="hTot">0</b><span>Stunden</span></div>
     <div class="eur" id="hEur">= 0,00 €</div>
     <div class="bars" id="hBars"></div>
+    <p class="tipp">Tippe auf einen Monat, um ein Training einzutragen.</p>
   </section>
   <div id="nudge"></div>
   <p><button class="big" id="addBtn">+ Training eintragen</button></p>
@@ -147,6 +149,7 @@ header p{margin:0;font-size:14px;opacity:.8}
 .sigrow{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
 .sigrow button{min-height:40px;padding:6px 12px;font-size:14px}
 .sent{background:var(--sea);border-radius:12px;padding:10px 14px;font-size:15px;margin:12px 0}
+.fehlt{background:var(--warn);color:var(--ink);border-left:5px solid #c62828;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:16px;font-weight:700}
 .msg{font-size:15px;margin:10px 0 0;min-height:1.5em}
 </style>
 <main id="v-abr" class="wrap hidden">
@@ -161,6 +164,7 @@ header p{margin:0;font-size:14px;opacity:.8}
   <div id="sentInfo"></div>
   <div class="card">
     <label class="check" for="aOk"><input type="checkbox" id="aOk"> <span>Die aufgeführten Stunden habe ich persönlich geleistet (eine Stunde entspricht 60 Minuten).</span></label>
+    <p class="fehlt hidden" id="aOkF" role="alert"></p>
     <div class="row">
       <div><label for="aOrt">Ort</label><input id="aOrt"></div>
       <div><label for="aDat">Datum</label><input id="aDat" type="date"></div>
@@ -168,14 +172,15 @@ header p{margin:0;font-size:14px;opacity:.8}
     <label for="sig">Unterschrift (mit dem Finger)</label>
     <canvas id="sig" tabindex="0" aria-label="Unterschriftenfeld"></canvas>
     <div class="sigrow"><span class="muted" id="sigHint">Hier unterschreiben</span><button class="ghost" id="sigClear">Löschen</button></div>
+    <p class="fehlt hidden" id="sigF" role="alert"></p>
   </div>
   <p><button class="big" id="sendBtn">Abrechnung senden</button></p>
+  <p class="msg" id="aMsg" role="status"></p>
   <p class="muted" id="sendHow">Es entsteht eine PDF wie euer Abrechnungsformular. Du kannst sie per WhatsApp oder E-Mail an die Abteilungsleitung schicken.</p>
   <div class="row"><button class="sec" id="pdfBtn">Nur PDF speichern</button></div>
-  <p class="msg" id="aMsg" role="status"></p>
 </main>
 
-<!-- ============ Mehr ============ -->
+<!-- ============ Profil ============ -->
 <style>
 #v-mehr h3{font-size:19px;margin-bottom:4px}
 #v-mehr .card p{margin:6px 0}
@@ -333,7 +338,7 @@ nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
   <div class="wrap">
     <button data-v="start">Eintragen</button>
     <button data-v="abr">Abrechnung</button>
-    <button data-v="mehr">Mehr</button>
+    <button data-v="mehr">Profil</button>
   </div>
 </nav>
 
@@ -344,6 +349,12 @@ nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
 .sheet h2{font-size:24px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chips button{min-height:40px;padding:6px 14px;font-size:15px;background:var(--sea);border-radius:20px}
+.tage{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0 4px;text-align:center}
+.tage b{grid-column:1/-1;text-align:left;font-size:17px}
+.tage small{color:var(--soft)}
+.tage button{min-height:42px;padding:0;background:var(--card);border:1.5px solid var(--line);border-radius:10px;font-weight:400}
+.tage button.hat{background:var(--sea);font-weight:800}
+.tage button[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:800}
 .calc{font-size:22px;font-weight:800;margin:14px 0 0}
 .calc.bad{color:var(--red);font-size:16px}
 .hint{font-size:14px;color:var(--brown);margin-top:6px;min-height:1.2em}
@@ -352,6 +363,7 @@ nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
 <div class="sheetbg hidden" id="sheet" role="dialog" aria-modal="true" aria-labelledby="eTitle">
   <form class="sheet" id="eForm">
     <h2 id="eTitle">Training eintragen</h2>
+    <div class="tage hidden" id="eTage"></div>
     <label for="eDate">Datum</label>
     <input type="date" id="eDate" required>
     <div class="hint" id="eHoli"></div>
