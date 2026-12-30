@@ -65,8 +65,8 @@ DATENSCHUTZ
   Kennwort vergessen: im Admin-Bereich auf "Kennwort vergessen" tippen und den
   neuen Text bei GitHub einfügen.
 - Die App beginnt mit dem 1. Quartal 2027 (Zeile const START in app.js).
-- Jedes Update bekommt eine neue Nummer (Version 3, 4 ...). Sie steht an drei
-  Stellen: in sw.js in der Zeile const CACHE = 'ul-stunden-version-2' (damit die
+- Jedes Update bekommt eine neue Nummer (Version 4, 5 ...). Sie steht an drei
+  Stellen: in sw.js in der Zeile const CACHE = 'ul-stunden-version-3' (damit die
   Handys die neue Version laden), in index.html bei id="version" (sichtbar
   unter "Profil" ganz unten) und in der Liste VERSIONEN am Ende dieser Datei.
 - Bei Handywechsel: "Profil > Sicherung speichern", auf dem neuen Handy laden.
@@ -75,3 +75,5 @@ VERSIONEN
 - Version 1 (30.12.2026): Stunden eintragen, ändern und löschen, Abrechnung als
   PDF senden, Admin-Bereich, Installation auf dem Handy.
 - Version 2 (30.12.2026): Versionsnummer unter "Profil" sichtbar.
+- Version 3 (30.12.2026): Neue Versionen kommen sofort an, dazu der Knopf "Nach
+  neuer Version suchen" unter "Profil".
