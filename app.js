@@ -794,10 +794,21 @@ function renderLeitung(bad = []) {
   });
 }
 
+$('neuLaden')?.addEventListener('click', () => location.reload());
+
 /* ---------- Start ---------- */
 if (inClaude) $('preview').classList.remove('hidden');
 if (!inClaude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Neue Version: beim Öffnen und bei jeder Rückkehr zur App suchen und laden,
+  // aber nie mitten in einer Eingabe oder beim Senden (nur im Reiter „Eintragen“).
+  const sw = navigator.serviceWorker, hatte = !!sw.controller;
+  let neuDa = false;
+  const laden = () => { if (neuDa && !$('v-start').classList.contains('hidden') && $('sheet').classList.contains('hidden') && $('ask').classList.contains('hidden')) { neuDa = false; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { if (hatte) { neuDa = true; laden(); } });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { reg.update().catch(() => {}); laden(); } });
+  }).catch(() => {});
+  document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', laden));
 }
 header();
 fillRollen();
