@@ -1,5 +1,5 @@
 // Offline-Cache für die App. Es werden keine Daten an einen Server gesendet.
-const CACHE = 'ul-stunden-version-2';
+const CACHE = 'ul-stunden-version-3';
 const FILES = [
   './', './index.html', './app.js', './manifest.webmanifest', './saetze.json',
   './jspdf.umd.min.js',
@@ -8,7 +8,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -20,13 +20,13 @@ self.addEventListener('activate', e => {
 });
 
 // Erst Netz (damit Updates ankommen), sonst Cache (offline).
+// 'no-cache': immer beim Server nachfragen, statt bis zu 10 Minuten alte Dateien zu nehmen.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request.url, { cache: 'no-cache' })
       .then(r => {
-        const copy = r.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
+        if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
         return r;
       })
       .catch(() => caches.match(e.request, { ignoreSearch: true }))
