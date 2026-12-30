@@ -72,7 +72,7 @@ header p{margin:0;font-size:14px;opacity:.8}
   <img class="wlogo" src="logo.png" alt="">
   <h2>Willkommen!</h2>
   <p class="lead">Hier trägst du deine Trainingsstunden ein. Zum Quartalsende schickst du mit einem Tipp deine Abrechnung.</p>
-  <div class="priv"><b>Deine Daten bleiben bei dir</b>Alles wird nur auf diesem Handy gespeichert. Erst wenn du deine Anmeldung oder Abrechnung sendest, geht sie an die Person, die du dabei auswählst.</div>
+  <div class="priv"><b>Deine Daten bleiben bei dir</b>Alles wird nur auf diesem Handy gespeichert. Erst wenn du deine Abrechnung sendest, geht sie an die Person, die du dabei auswählst.</div>
   <form id="setupForm">
     <label for="sName">Dein Name (Nachname, Vorname)</label>
     <input id="sName" autocomplete="name" placeholder="z. B. Muster, Anna" required>
@@ -131,12 +131,6 @@ header p{margin:0;font-size:14px;opacity:.8}
   <div id="nudge"></div>
   <p><button class="big" id="addBtn">+ Training eintragen</button></p>
   <div id="installCard"></div>
-  <div class="card hidden" id="anmCard">
-    <b>Melde dich bei der Abteilungsleitung an</b>
-    <p class="muted" style="margin:6px 0 0">Schicke einmal deinen Namen und deine Funktion, zum Beispiel per WhatsApp oder E-Mail.</p>
-    <div class="btns" style="margin-top:12px"><button class="sec" id="anmBtn">Anmeldung senden</button><button class="ghost" id="anmNo">Ausblenden</button></div>
-    <p class="msg" id="anmMsg" role="status"></p>
-  </div>
   <div id="list"></div>
 </main>
 
@@ -200,18 +194,14 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
     <label for="mAbt">Abteilung</label><input id="mAbt">
     <label for="mOrt">Ort</label><input id="mOrt">
     <p class="muted" id="mSaved" role="status"></p>
-    <div class="stack2"><button class="sec" id="anmBtn2">Anmeldung senden</button></div>
-    <p class="muted" id="anmInfo"></p>
-    <p class="msg" id="anmMsg2" role="status"></p>
   </div>
 
   <div class="card">
     <h3>Datenschutz</h3>
     <p>Diese App hat keinen Server und kein Benutzerkonto. Deine Einträge und deine Unterschrift liegen nur im Speicher dieses Handys. Es gibt keine Werbung, keine Cookies, keine Statistik und keine Schriften oder Bibliotheken von fremden Anbietern. Die aktuellen Stundensätze liest die App von ihrer eigenen Webseite. Dabei werden keine Angaben von dir übertragen.</p>
-    <p>Daten verlassen das Handy nur, wenn du selbst „Anmeldung senden“, „Abrechnung senden“, „Nur PDF speichern“ oder „Sicherung speichern“ tippst – und nur an den Empfänger, den du auswählst.</p>
+    <p>Daten verlassen das Handy nur, wenn du selbst „Abrechnung senden“, „Nur PDF speichern“ oder „Sicherung speichern“ tippst – und nur an den Empfänger, den du auswählst.</p>
     <details><summary>Was wird gespeichert?</summary>
-      <p>Name, Abteilung, Ort, deine Funktion (Übungsleiter/in oder Assistenz), deine Trainingszeiten (Datum, von–bis, Vertretung für), deine Unterschrift und wann und mit welchem Stundensatz du eine Abrechnung gesendet hast, dazu das Datum deiner Anmeldung.</p>
-      <p>Die Anmeldung enthält Name, Funktion, Abteilung und Datum. Die Abteilungsleitung kann sie in einer Liste auf ihrem eigenen Gerät speichern.</p>
+      <p>Name, Abteilung, Ort, deine Funktion (Übungsleiter/in oder Assistenz), deine Trainingszeiten (Datum, von–bis, Vertretung für), deine Unterschrift und wann und mit welchem Stundensatz du eine Abrechnung gesendet hast.</p>
       <p>Wenn du die App vom Handy löschst oder unten „Alle Daten löschen“ tippst, ist alles weg.</p>
     </details>
   </div>
@@ -228,12 +218,6 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
     <p class="msg" id="bkMsg" role="status"></p>
   </div>
 
-  <div class="card">
-    <h3>Für die Abteilungsleitung</h3>
-    <p class="muted">Stundensätze ändern, Anmeldungen ansehen, Abrechnungen zusammenführen.</p>
-    <div class="stack2"><button class="sec" id="toLeitung">Admin-Bereich öffnen</button></div>
-  </div>
-
   <div class="card" id="installHelp">
     <h3>App auf den Startbildschirm</h3>
     <p><b>iPhone:</b> In Safari öffnen → Teilen-Symbol (Viereck mit Pfeil) → „Zum Home-Bildschirm“.</p>
@@ -241,97 +225,8 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
     <div id="instProfil"></div>
     <p class="muted">Wichtig beim iPhone: Erst installieren, dann eintragen. Die installierte App hat ihren eigenen Speicher.</p>
   </div>
-  <p class="muted" id="version" style="text-align:center">Version 3 vom 30.12.2026</p>
+  <p class="muted" id="version" style="text-align:center">Version 4 vom 30.12.2026</p>
   <p style="text-align:center"><button class="ghost" id="neuLaden">Nach neuer Version suchen</button></p>
-</main>
-
-<!-- ============ Leitung ============ -->
-<style>
-#v-leitung h2{font-size:26px;margin:20px 0 4px}
-#v-leitung h3{font-size:19px;margin-bottom:6px}
-#v-leitung details{margin-top:12px}
-#v-leitung ol{padding-left:22px}
-#v-leitung a{color:var(--acc);font-weight:800}
-#v-leitung textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:inherit;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:10px}
-.drop{display:block;text-align:center;border:2px dashed var(--soft);border-radius:14px;padding:22px 12px;margin:14px 0;font-weight:800;cursor:pointer;background:var(--card)}
-.drop input{display:none}
-.lt{width:100%;border-collapse:collapse;font-size:15px}
-.lt th,.lt td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-.lt th:first-child,.lt td:first-child{text-align:left;white-space:normal}
-.lt th{font-size:13px;color:var(--soft)}
-.lt tfoot td{font-weight:800;border-bottom:0}
-.scroll{overflow-x:auto}
-@media(max-width:600px){.scroll .name{position:sticky;inset-inline-start:0;width:36vw;background:var(--card)}}
-.reg td:last-child{width:1%}
-.reg button{min-height:40px;padding:4px 12px;font-size:14px}
-</style>
-<main id="v-leitung" class="wrap hidden">
-  <p><button class="ghost" id="ltBack">‹ Zurück</button></p>
-  <h2>Admin-Bereich</h2>
-  <p class="muted">Für die Abteilungsleitung.</p>
-
-  <form class="card" id="kwForm">
-    <h3 id="kwT">Kennwort</h3>
-    <p class="muted" id="kwP"></p>
-    <label for="kw1">Kennwort</label><input type="password" id="kw1" required>
-    <div id="kwRep"><label for="kw2">Kennwort wiederholen</label><input type="password" id="kw2" autocomplete="new-password"></div>
-    <div class="stack2"><button class="big" type="submit" id="kwGo">Öffnen</button><button class="ghost" type="button" id="kwLost">Kennwort vergessen</button></div>
-    <p class="msg" id="kwMsg" role="status"></p>
-  </form>
-
-  <div class="card hidden" id="adOut">
-    <h3>So kommt die Änderung auf alle Handys</h3>
-    <ol>
-      <li>Den Text kopieren.</li>
-      <li><a id="adLink" target="_blank" rel="noopener noreferrer">Die Datei saetze.json bei GitHub öffnen</a> und anmelden.</li>
-      <li>Den alten Text dort ganz durch den kopierten ersetzen und auf „Commit changes“ tippen.</li>
-    </ol>
-    <textarea id="adText" readonly rows="6" aria-label="Neuer Inhalt für saetze.json"></textarea>
-    <div class="stack2"><button class="sec" id="adCopy">Text kopieren</button></div>
-    <p class="muted">Die Handys übernehmen die Änderung, wenn die App das nächste Mal mit Internet geöffnet wird. Bereits gesendete Abrechnungen ändern sich nicht. Das Kennwort steht nicht lesbar im Text, sondern nur als Prüfwert.</p>
-  </div>
-
-  <div id="adInner" class="hidden">
-
-  <div class="card">
-    <h3>Stundensätze</h3>
-    <table class="lt" id="adList"></table>
-    <details id="adBox"><summary>Stundensätze ändern</summary>
-      <label for="adAb">Gültig ab</label><select id="adAb"></select>
-      <div class="row">
-        <div><label for="adT">Übungsleiter/in (€)</label><input id="adT" inputmode="decimal"></div>
-        <div><label for="adA">Assistenz (€)</label><input id="adA" inputmode="decimal"></div>
-      </div>
-      <div class="stack2"><button class="sec" id="adMake">Änderung vorbereiten</button></div>
-      <p class="msg" id="adMsg" role="status"></p>
-    </details>
-  </div>
-
-  <div class="card">
-    <h3>Kennwort</h3>
-    <p class="muted" id="kwInfo"></p>
-    <div class="stack2">
-      <button class="sec" id="kwShow">Text für alle Handys anzeigen</button>
-      <button class="ghost" id="kwNew">Kennwort ändern</button>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3>Wer ist angemeldet?</h3>
-    <div id="regList"></div>
-    <label for="regText">Anmeldung übernehmen</label>
-    <p class="muted" style="margin:0 0 6px">Kopiere die Nachricht, die du bekommen hast, und füge sie hier ein. Mehrere auf einmal gehen auch.</p>
-    <textarea id="regText" rows="3" placeholder="ÜL-Stunden-Anmeldung | …"></textarea>
-    <div class="stack2"><button class="sec" id="regAdd">In die Liste übernehmen</button></div>
-    <p class="msg" id="regMsg" role="status"></p>
-    <p class="muted">Die Liste liegt nur auf diesem Gerät. Sie zeigt, wer sich angemeldet hat, nicht wer die App öffnet.</p>
-  </div>
-
-  <h2>Abrechnungen zusammenführen</h2>
-  <p class="muted">Die Übungsleiterinnen und Übungsleiter schicken dir ihre Abrechnung als PDF. Wähle hier alle PDF-Dateien so aus, wie du sie bekommen hast. Die App liest die Stunden daraus. Ältere CSV-Dateien gehen auch. Die Übersicht wird nur angezeigt und nirgends gespeichert.</p>
-  <label class="drop" for="ltFiles">Abrechnungen auswählen<input type="file" id="ltFiles" accept=".pdf,.csv,application/pdf,text/csv" multiple></label>
-  <div id="ltOut"></div>
-  </div>
 </main>
 
 <!-- ============ Untere Leiste ============ -->
