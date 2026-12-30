@@ -1,5 +1,5 @@
 // Offline-Cache für die App. Es werden keine Daten an einen Server gesendet.
-const CACHE = 'ul-stunden-v8';
+const CACHE = 'ul-stunden-version-2';
 const FILES = [
   './', './index.html', './app.js', './manifest.webmanifest', './saetze.json',
   './jspdf.umd.min.js',
