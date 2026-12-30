@@ -179,17 +179,20 @@ function renderStart() {
   if (!list.length) {
     $('list').innerHTML = `<p class="empty">Noch keine Trainings im ${esc(qName(viewQ))}.<br>Tippe auf „Training eintragen“.</p>`;
   } else {
-    let html = '', curMonth = -1;
+    let html = '<p class="muted" style="margin:18px 0 0">Zum Ändern auf ein Training tippen, zum Löschen auf den Papierkorb.</p>', curMonth = -1;
     list.forEach(e => {
       const d = parseIso(e.date);
-      if (d.getMonth() !== curMonth) { curMonth = d.getMonth(); html += `${html ? '</div>' : ''}<div class="month"><h3>${MONATE[curMonth]}</h3>`; }
-      html += `<button class="entry" data-id="${esc(e.id)}">
+      const curMonth0 = curMonth >= 0;
+      if (d.getMonth() !== curMonth) { curMonth = d.getMonth(); html += `${curMonth0 ? '</div>' : ''}<div class="month"><h3>${MONATE[curMonth]}</h3>`; }
+      html += `<div class="zeile"><button class="entry" data-id="${esc(e.id)}">
         <span class="d">${WT[d.getDay()]}<small>${pad(d.getDate())}.${pad(d.getMonth() + 1)}.</small></span>
         <span>${esc(e.von)} – ${esc(e.bis)}</span><span class="h">${fmtH(e.min)} Std</span>
-        ${e.vert ? `<span class="v">Vertretung für ${esc(e.vert)}</span>` : ''}</button>`;
+        ${e.vert ? `<span class="v">Vertretung für ${esc(e.vert)}</span>` : ''}</button>
+        <button class="weg" data-id="${esc(e.id)}" aria-label="Training am ${esc(fmtDate(e.date))} löschen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button></div>`;
     });
     $('list').innerHTML = html + '</div>';
     $('list').querySelectorAll('.entry').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.id)));
+    $('list').querySelectorAll('.weg').forEach(b => b.addEventListener('click', () => loeschen(b.dataset.id)));
   }
   renderInstall();
   $('anmCard').classList.toggle('hidden', !!S.anm);
@@ -278,10 +281,12 @@ $('eForm').addEventListener('submit', e => {
   viewQ = qOf(rec.date);
   closeSheet(); renderStart();
 });
-$('eDel').addEventListener('click', async () => {
-  if (!(await ask('Eintrag löschen?', 'Dieser Trainingseintrag wird entfernt.'))) return;
-  S.entries = S.entries.filter(x => x.id !== editId); save(); closeSheet(); renderStart();
-});
+async function loeschen(id) {
+  const e = S.entries.find(x => x.id === id); if (!e) return;
+  if (!(await ask('Training löschen?', WT[parseIso(e.date).getDay()] + ', ' + fmtDate(e.date) + ', ' + e.von + ' – ' + e.bis + ' Uhr wird entfernt.'))) return;
+  S.entries = S.entries.filter(x => x.id !== id); save(); closeSheet(); renderStart();
+}
+$('eDel').addEventListener('click', () => loeschen(editId));
 
 /* ---------- Rückfrage ---------- */
 let askRes = null;
